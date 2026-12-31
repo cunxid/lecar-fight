@@ -41,4 +41,6 @@ var console = {
 };
 function requestAnimationFrame() {}
 function setInterval() { return 0; }
+function setTimeout() { return 0; }
+function clearTimeout() {}
 function clearInterval() {}

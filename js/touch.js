@@ -16,10 +16,10 @@ const TouchCtl = {
   },
   // mode-menu row under canvas point, or -1; -2 = difficulty-left, -3 = difficulty-right
   modeRowAt(x, y) {
-    if (y >= 434 && y <= 464) return x < W / 2 ? -2 : -3;
-    for (let i = 0; i < 4; i++) {
-      const ry = 200 + i * 70;
-      if (x >= W / 2 - 220 && x <= W / 2 + 220 && y >= ry - 34 && y <= ry + 22) return i;
+    if (y >= 466 && y <= 498) return x < W / 2 ? -2 : -3;
+    for (let i = 0; i < 5; i++) {
+      const ry = 164 + i * 60;
+      if (x >= W / 2 - 220 && x <= W / 2 + 220 && y >= ry - 28 && y <= ry + 22) return i;
     }
     return -1;
   },
@@ -84,7 +84,10 @@ const TouchCtl = {
     const skl = mk('tc tcb tc-skl', '技'); press(skl, 'KeyG');
     const dsh = mk('tc tcb tc-dsh', '冲'); press(dsh, 'KeyE');
     const pauseBtn = mk('tc tcb tc-pause', '⏸');
-    tap(pauseBtn, () => this._key('KeyP'));
+    tap(pauseBtn, () => {
+      if (App.mode === 'net') this._netQuit = !this._netQuit;
+      else this._key('KeyP');
+    });
 
     // --- contextual bars ---
     const bar = (name) => { const b = mk('tc tcbar tcbar-' + name, ''); return b; };
@@ -110,8 +113,16 @@ const TouchCtl = {
     const tutBar = bar('tut');
     rbtn(tutBar, '返回菜单', () => this._key('Enter'));
 
+    const netQuitBar = bar('netquit');
+    rbtn(netQuitBar, '继续战斗', () => { this._netQuit = false; });
+    rbtn(netQuitBar, '退出房间', () => { this._netQuit = false; this._key('Escape'); });
+
+    const netResBar = bar('netres');
+    rbtn(netResBar, '再战', () => this._key('Enter'));
+    rbtn(netResBar, '退出房间', () => this._key('Escape'));
+
     this._groups = {
-      pauseBtn, modeBar, selBar, resBar, pauseBar, tutBar,
+      pauseBtn, modeBar, selBar, resBar, pauseBar, tutBar, netQuitBar, netResBar,
       fightEls: [pad, atk, jmp, skl, dsh],
     };
 
@@ -135,9 +146,12 @@ const TouchCtl = {
       show(this._groups.pauseBtn, st === 'fight' && !App.paused);
       show(this._groups.pauseBar, st === 'fight' && App.paused);
       show(this._groups.tutBar, st === 'fight' && App.tut && App.tut.finished);
-      show(this._groups.modeBar, st === 'mode');
+      show(this._groups.modeBar, st === 'mode' || st === 'online');
       show(this._groups.selBar, st === 'select');
-      show(this._groups.resBar, st === 'result');
+      show(this._groups.resBar, st === 'result' && App.mode !== 'net');
+      show(this._groups.netResBar, st === 'result' && App.mode === 'net');
+      if (st !== 'fight') this._netQuit = false;
+      show(this._groups.netQuitBar, st === 'fight' && App.mode === 'net' && !!this._netQuit);
       // pads hidden mid-touch can miss their touchend — never leave keys stuck
       if (wasFighting && !fighting) {
         for (const k of ['KeyA', 'KeyD', 'KeyS', 'KeyW', 'KeyF', 'KeyG', 'KeyE']) App.keys[k] = false;
@@ -174,6 +188,28 @@ const TouchCtl = {
         if (App.paused) this._key('KeyP');
         else if (App.tut && App.tut.finished) this._key('Enter');
         break;
+      case 'result':
+        if (App.mode === 'net') this._key('Enter'); // tap anywhere = ready for rematch
+        break;
+      case 'online': {
+        const o = App.online;
+        if (!o) break;
+        if (o.phase === 'menu') {
+          for (let i = 0; i < 2; i++) {
+            const ry = 220 + i * 90;
+            if (x >= W / 2 - 200 && x <= W / 2 + 200 && y >= ry - 34 && y <= ry + 30) {
+              if (o.sel === i) this._key('Enter');
+              else { o.sel = i; Sfx.play('menu'); }
+            }
+          }
+        } else if (o.phase === 'enter') {
+          const ch = okeyAt(x, y);
+          if (ch === '⌫') this._key('Backspace');
+          else if (ch === '⏎') this._key('Enter');
+          else if (ch) this._key(/[0-9]/.test(ch) ? 'Digit' + ch : 'Key' + ch);
+        }
+        break;
+      }
     }
   },
 };

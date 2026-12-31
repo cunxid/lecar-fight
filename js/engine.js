@@ -7,6 +7,37 @@ const GRAV = 2200;
 const WALL_L = 22, WALL_R = W - 22;
 const VISUAL_SCALE = 1.18; // fighters render bigger than their hitbox (Smash-style presence)
 
+// seedable deterministic RNG (shared by both peers in online lockstep play)
+function makeRng(seed) {
+  let s = seed >>> 0;
+  return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+}
+
+// --- cross-engine deterministic math (sim code only) ---
+// ECMA-262 only guarantees exact rounding for + - * / sqrt; pow/hypot/sin/cos
+// may differ by an ulp between JavaScriptCore and V8, which desyncs lockstep.
+function detExp2n(x) { // 2^x for x in (-1, 0], Taylor with literal coefficients
+  const f = x + 1;
+  const p = 1 + f * (0.6931471805599453 + f * (0.2402265069591007 + f * (0.05550410866482158 +
+    f * (0.009618129107628477 + f * (0.0013333558146428443 + f * (0.00015403530393381606 +
+    f * (0.000015252733804059841 + f * 0.0000013215486790144307)))))));
+  return 0.5 * p;
+}
+function detDecay(log2b, dt) { // b^dt (b<1 passed as literal log2(b)), dt >= 0
+  let x = log2b * dt, scale = 1;
+  while (x <= -1) { x += 1; scale *= 0.5; }
+  return x === 0 ? scale : scale * detExp2n(x);
+}
+const DET_TAU = 6.283185307179586;
+function detSin(x) { // range-reduce with exact ops, odd minimax-grade Taylor on [-pi, pi]
+  let r = x - Math.floor(x / DET_TAU) * DET_TAU;
+  if (r > 3.141592653589793) r -= DET_TAU;
+  const r2 = r * r;
+  return r * (1 + r2 * (-0.16666666666666666 + r2 * (0.008333333333333333 + r2 * (-0.0001984126984126984 +
+    r2 * (0.0000027557319223985893 + r2 * (-0.000000025052108385441720 + r2 * 0.00000000016059043836821613))))));
+}
+function detCos(x) { return detSin(x + 1.5707963267948966); }
+
 // --------------------------------------------------------------- audio ------
 const Sfx = {
   ac: null, muted: false, bgmOn: true, _bgmTimer: null, _bgmStep: 0, unlocked: false,
@@ -273,10 +304,10 @@ class Fighter {
     if (move !== 0) {
       this.vx += clamp(target - this.vx, -accel * dt, accel * dt);
     } else if (this.onGround && this.state !== 'dash') {
-      this.vx *= Math.pow(0.0001, dt); // friction
+      this.vx *= detDecay(-13.287712379549449, dt); // friction: 0.0001^dt, deterministic
       if (Math.abs(this.vx) < 10) this.vx = 0;
     } else {
-      this.vx *= Math.pow(0.25, dt);
+      this.vx *= detDecay(-2, dt); // air drag: 0.25^dt, deterministic
     }
   }
 
@@ -404,7 +435,7 @@ class Game {
     this.banner = 'ROUND 1'; this.bannerSub = '';
     this.winner = -1; this.matchOver = false;
     this.events = []; this.dmg = [0, 0];
-    this.rng = opts && opts.rng ? opts.rng : Math.random;
+    this.rng = (opts && opts.rng) || makeRng((Math.random() * 0x7fffffff) | 0); // entropy only picks the seed
   }
   opponentOf(f) { return this.f[f === this.f[0] ? 1 : 0]; }
   hitstop(t) { this.hitstopT = Math.max(this.hitstopT, t); }
@@ -579,9 +610,9 @@ class Game {
         const tgt = this.f[p.owner.idx === 0 ? 1 : 0];
         if (tgt.aliveState()) {
           const dx = tgt.x - p.x, dy = (tgt.y - tgt.h / 2) - p.y;
-          const d = Math.hypot(dx, dy) || 1;
+          const d = Math.sqrt(dx * dx + dy * dy) || 1;
           p.vx += (dx / d) * p.homing * dt; p.vy += (dy / d) * p.homing * dt;
-          const sp = Math.hypot(p.vx, p.vy), max = p.maxSpeed || 520;
+          const sp = Math.sqrt(p.vx * p.vx + p.vy * p.vy), max = p.maxSpeed || 520;
           if (sp > max) { p.vx *= max / sp; p.vy *= max / sp; }
         }
       }
@@ -699,7 +730,8 @@ class Game {
   // ----------------------------------------------------------- drawing ----
   draw(ctx) {
     ctx.save();
-    if (this.shakeMag > 0.4) ctx.translate((this.rng() - 0.5) * this.shakeMag * 2, (this.rng() - 0.5) * this.shakeMag * 2);
+    // visual-only randomness must NOT consume the shared sim rng (render rates differ per peer)
+    if (this.shakeMag > 0.4) ctx.translate((Math.random() - 0.5) * this.shakeMag * 2, (Math.random() - 0.5) * this.shakeMag * 2);
     // KO camera punch-in toward the impact point
     if (this.koFx && this.phase === 'ko') {
       const z = 1 + 0.13 * Math.max(0, 1 - this.phaseT / 1.1);

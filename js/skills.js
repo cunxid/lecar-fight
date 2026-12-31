@@ -90,13 +90,13 @@ const Sk = {
           }
           g.dust(this.x, this.y, 1);
         } else if (this.behavior === 'orbit') {
-          const a = this.bobT * 2.4, r = 52 + 14 * Math.sin(this.bobT * 1.7);
-          this.x = this.owner.x + Math.cos(a) * r;
-          this.y = this.owner.y - this.owner.h * 0.7 + Math.sin(a) * r * 0.5;
+          const a = this.bobT * 2.4, r = 52 + 14 * detSin(this.bobT * 1.7);
+          this.x = this.owner.x + detCos(a) * r;
+          this.y = this.owner.y - this.owner.h * 0.7 + detSin(a) * r * 0.5;
           this.fireCd -= dt;
           if (this.fireCd <= 0 && tgt.aliveState()) {
             this.fireCd = o.fireInterval || 1.1;
-            const dx = tgt.x - this.x, dy = (tgt.y - tgt.h / 2) - this.y, d = Math.hypot(dx, dy) || 1;
+            const dx = tgt.x - this.x, dy = (tgt.y - tgt.h / 2) - this.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
             Sk.projectile(g, this.owner, { sprite: o.projSprite || 'dart', x: this.x, y: this.y, vx: dx / d * 440, vy: dy / d * 440, damage: this.damage / self.atkMul, lifetime: 1.1, color: o.color });
           }
         } else if (this.behavior === 'stationary') {
@@ -163,7 +163,8 @@ const Sk = {
       update: (dt) => {
         area.t -= dt; area.tick -= dt;
         const tgt = game.opponentOf(self);
-        const inside = tgt.aliveState() && Math.hypot(tgt.x - area.x, (tgt.y - tgt.h / 2) - area.y) < area.r + 20;
+        const adx = tgt.x - area.x, ady = (tgt.y - tgt.h / 2) - area.y, arr = area.r + 20;
+        const inside = tgt.aliveState() && adx * adx + ady * ady < arr * arr;
         if (inside) {
           if (o.slow) { if (!tgt.buffs.some(b => b._aoeSlow)) tgt.buffs.push({ t: 0.3, speed: o.slow, _aoeSlow: true, tint: withAlpha(o.color || '#8888ff', 0.01) }); else tgt.buffs.find(b => b._aoeSlow).t = 0.3; }
           if (o.pull) { tgt.vx += Math.sign(area.x - tgt.x) * o.pull * dt; }

@@ -7,7 +7,7 @@ const App = {
   stageIdx: 0,
   roster: [], sprites: {},
   cursor: [0, 1], picks: [null, null], selPhase: 0,
-  game: null, brains: [null, null], tut: null,
+  game: null, brains: [null, null], tut: null, online: null,
   keys: {}, paused: false,
   canvas: null, ctx: null,
 };
@@ -43,7 +43,9 @@ function bootGame() {
 function startMatch() {
   const specA = App.roster[App.picks[0]], specB = App.roster[App.picks[1]];
   const stage = STAGES[App.stageIdx];
-  App.game = new Game(stage, specA, specB, App.sprites[specA.id], App.sprites[specB.id], {});
+  const gopts = {};
+  if (App.mode === 'net') gopts.rng = makeRng(Net.seed);
+  App.game = new Game(stage, specA, specB, App.sprites[specA.id], App.sprites[specB.id], gopts);
   App.game.startRound();
   App.brains = [null, null];
   if (App.mode === 'pvc') App.brains[1] = new CpuBrain(App.game.f[1], App.game, App.level);
@@ -67,26 +69,37 @@ function onKeyDown(e) {
   App.keys[k] = true;
   Sfx.unlock();
 
-  if (k === 'KeyM') { Sfx.muted = !Sfx.muted; return; }
+  // mute hotkey — but 'M' is a valid room-code character, so let it through there
+  if (k === 'KeyM' && !(App.state === 'online' && App.online && App.online.phase === 'enter')) { Sfx.muted = !Sfx.muted; return; }
 
   switch (App.state) {
     case 'title':
       if (k === 'Enter' || k === 'Space') { App.state = 'mode'; Sfx.play('select'); }
       break;
     case 'mode':
-      if (k === 'ArrowUp' || k === 'KeyW') { App.modeSel = (App.modeSel + 3) % 4; Sfx.play('menu'); }
-      if (k === 'ArrowDown' || k === 'KeyS') { App.modeSel = (App.modeSel + 1) % 4; Sfx.play('menu'); }
+      if (k === 'ArrowUp' || k === 'KeyW') { App.modeSel = (App.modeSel + 4) % 5; Sfx.play('menu'); }
+      if (k === 'ArrowDown' || k === 'KeyS') { App.modeSel = (App.modeSel + 1) % 5; Sfx.play('menu'); }
       if (k === 'ArrowLeft' || k === 'KeyA') { App.level = Math.max(0, App.level - 1); Sfx.play('menu'); }
       if (k === 'ArrowRight' || k === 'KeyD') { App.level = Math.min(2, App.level + 1); Sfx.play('menu'); }
       if (k === 'Enter' || k === 'Space') {
-        App.mode = ['pvp', 'pvc', 'cvc', 'tut'][App.modeSel];
-        App.state = 'select'; App.selPhase = 0; App.picks = [null, null];
+        App.mode = ['pvp', 'pvc', 'cvc', 'net', 'tut'][App.modeSel];
+        if (App.mode === 'net') {
+          App.online = { phase: 'menu', sel: 0, code: '', err: '' };
+          App.state = 'online';
+        } else {
+          App.state = 'select'; App.selPhase = 0; App.picks = [null, null];
+        }
         Sfx.play('select');
       }
       if (k === 'Escape') App.state = 'title';
       break;
     case 'select': selectKey(k); break;
+    case 'online': onlineKey(k); break;
     case 'fight':
+      if (App.mode === 'net') {
+        if (k === 'Escape') Net.leave();
+        break;
+      }
       if (k === 'KeyP') { App.paused = !App.paused; Sfx.play('menu'); }
       if (App.tut && App.tut.finished && (k === 'Enter' || k === 'Space')) {
         App.tut = null; App.game = null; App.state = 'mode'; Sfx.play('select'); break;
@@ -94,6 +107,11 @@ function onKeyDown(e) {
       if (k === 'Escape') { App.tut = null; App.state = 'select'; App.picks = [null, null]; App.selPhase = 0; App.game = null; }
       break;
     case 'result':
+      if (App.mode === 'net') {
+        if (k === 'Enter') Net.ready();
+        if (k === 'Escape') Net.leave();
+        break;
+      }
       if (k === 'Enter') { startMatch(); }
       if (k === 'Backspace') { App.state = 'select'; App.picks = [null, null]; App.selPhase = 0; }
       if (k === 'Escape') { App.state = 'title'; }
@@ -129,6 +147,24 @@ function selectKey(k) {
       startMatch();
     }
   };
+  if (App.mode === 'net') {
+    if (k === 'Escape') { Net.leave(); return; }
+    if (Net.localPick !== null) return; // locked in — waiting for opponent
+    if (k === 'Tab') {
+      if (Net.role === 'host') { App.stageIdx = (App.stageIdx + 1) % STAGES.length; Sfx.play('menu'); }
+      return;
+    }
+    if (k === 'KeyR') { App.cursor[0] = Math.floor(Math.random() * n); Sfx.play('menu'); return; }
+    if (k === KEYMAP_P1.left) move(0, -1, 0);
+    if (k === KEYMAP_P1.right) move(0, 1, 0);
+    if (k === KEYMAP_P1.up) move(0, 0, -1);
+    if (k === KEYMAP_P1.down) move(0, 0, 1);
+    if (k === KEYMAP_P1.attack || k === 'Enter') {
+      App.picks[Net.localIdx()] = App.cursor[0];
+      Net.pickConfirm(App.cursor[0]);
+    }
+    return;
+  }
   if (k === 'Tab') { App.stageIdx = (App.stageIdx + 1) % STAGES.length; Sfx.play('menu'); return; }
   if (k === 'KeyR') {
     App.cursor[App.selPhase === 0 ? 0 : (App.mode === 'pvp' ? 1 : 0)] = Math.floor(Math.random() * n);
@@ -156,6 +192,35 @@ function selectKey(k) {
   }
 }
 
+function onlineKey(k) {
+  const o = App.online;
+  if (!o) { App.state = 'mode'; return; }
+  if (k === 'Escape') {
+    Net.teardown(false);
+    if (o.phase === 'menu') { App.state = 'mode'; App.online = null; }
+    else { o.phase = 'menu'; o.code = ''; o.err = ''; }
+    Sfx.play('menu');
+    return;
+  }
+  if (o.phase === 'menu') {
+    if (k === 'ArrowUp' || k === 'KeyW' || k === 'ArrowDown' || k === 'KeyS') { o.sel = 1 - o.sel; Sfx.play('menu'); }
+    if (k === 'Enter' || k === 'Space') {
+      if (typeof Peer === 'undefined') { o.err = '联网组件未加载(请通过网页访问)'; return; }
+      o.err = '';
+      if (o.sel === 0) { o.phase = 'host'; Net.host(); }
+      else { o.phase = 'enter'; o.code = ''; }
+      Sfx.play('select');
+    }
+  } else if (o.phase === 'enter') {
+    if (k === 'Backspace') { o.code = o.code.slice(0, -1); return; }
+    if (k === 'Enter' && o.code.length === 4) { o.phase = 'join'; Net.join(o.code); Sfx.play('select'); return; }
+    let ch = '';
+    if (k.length === 4 && k.slice(0, 3) === 'Key') ch = k.slice(3);
+    else if (k.length === 6 && k.slice(0, 5) === 'Digit') ch = k.slice(5);
+    if (ch && NET_ALPHABET.indexOf(ch) >= 0 && o.code.length < 4) { o.code += ch; Sfx.play('menu'); }
+  }
+}
+
 function readPlayerInput(fighter, map) {
   const c = fighter.ctrl;
   c.left = !!App.keys[map.left];
@@ -176,6 +241,7 @@ function frame(ts) {
   let dt = Math.min(0.1, now - (_last || now));
   _last = now;
   App.t += dt;
+  if (typeof Net !== 'undefined' && Net.toastT > 0) Net.toastT -= dt;
 
   if (App.state === 'fight' && App.game && !App.paused) {
     _acc += dt;
@@ -190,7 +256,13 @@ function frame(ts) {
 
 function stepGame(dt) {
   const g = App.game;
+  if (!g) return; // net teardown (desync/leave) can null the game mid catch-up loop
   if (g.matchOver) { if (App.state === 'fight') App.state = 'result'; return; }
+  if (App.mode === 'net') {
+    Net.fightStep();
+    if (g.matchOver && App.state === 'fight') App.state = 'result';
+    return;
+  }
   // inputs
   if (App.brains[0]) App.brains[0].tick(dt); else readPlayerInput(g.f[0], KEYMAP_P1);
   if (App.brains[1]) App.brains[1].tick(dt); else readPlayerInput(g.f[1], App.mode === 'pvp' ? KEYMAP_P2 : KEYMAP_P2);
@@ -209,9 +281,11 @@ function render() {
     case 'title': drawTitle(ctx, App.t, App.roster, App.sprites); break;
     case 'mode': drawModeMenu(ctx, App.t, App.modeSel, App.level); break;
     case 'select': drawSelect(ctx, App.t, App); break;
+    case 'online': drawOnline(ctx, App.t, App); break;
     case 'fight':
       App.game.draw(ctx);
       drawHud(ctx, App.game, App);
+      if (App.mode === 'net') drawNetFight(ctx, App);
       if (App.tut) drawTutorial(ctx, App.tut);
       if (App.paused) drawPause(ctx);
       break;
@@ -220,6 +294,7 @@ function render() {
       drawResult(ctx, App.t, App);
       break;
   }
+  if (typeof Net !== 'undefined' && Net.toastT > 0) drawNetToast(ctx, Net);
   // scanline overlay
   ctx.save(); ctx.globalAlpha = 0.05; ctx.fillStyle = '#000';
   for (let y = 0; y < H; y += 3) ctx.fillRect(0, y, W, 1);

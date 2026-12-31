@@ -71,23 +71,122 @@ function drawTitle(ctx, t, roster, sprites) {
   pxText(ctx, 'v1.0 · 21 playable lab members · made with ♥ for LeCAR Lab', W / 2, 520, 12, '#7a7294', 'center');
 }
 
+const MODE_ROW_Y = (i) => 164 + i * 60;
 function drawModeMenu(ctx, t, sel, level) {
   ctx.fillStyle = '#16142a'; ctx.fillRect(0, 0, W, H);
-  cnText(ctx, '选择模式', W / 2, 110, 36, '#ffd866', 'center');
+  cnText(ctx, '选择模式', W / 2, 96, 34, '#ffd866', 'center');
   const items = [
     ['双人对战', 'P1 vs P2 — 同一键盘'],
     ['单人闯关', 'P1 vs 电脑'],
     ['观战模式', '电脑 vs 电脑 — 看戏'],
+    ['在线对战', '创建/加入房间 和网友远程对战'],
     ['新手教程', '5 分钟学会 移动/连击/闪避/技能'],
   ];
   for (let i = 0; i < items.length; i++) {
-    const y = 200 + i * 70, on = sel === i;
-    if (on) { ctx.fillStyle = 'rgba(255,216,102,0.12)'; ctx.fillRect(W / 2 - 220, y - 34, 440, 56); }
-    cnText(ctx, (on ? '▶ ' : '') + items[i][0], W / 2, y, 28, on ? '#ffd866' : '#aaa2c0', 'center');
-    cnText(ctx, items[i][1], W / 2, y + 22, 14, on ? '#d8d0e8' : '#6a6288', 'center');
+    const y = MODE_ROW_Y(i), on = sel === i;
+    if (on) { ctx.fillStyle = 'rgba(255,216,102,0.12)'; ctx.fillRect(W / 2 - 220, y - 28, 440, 50); }
+    cnText(ctx, (on ? '▶ ' : '') + items[i][0], W / 2, y, 25, on ? '#ffd866' : '#aaa2c0', 'center');
+    cnText(ctx, items[i][1], W / 2, y + 20, 13, on ? '#d8d0e8' : '#6a6288', 'center');
   }
-  cnText(ctx, '电脑难度: ' + ['简单', '普通', '困难'][level] + '  (←/→ 调整)', W / 2, 440, 18, '#9adbe8', 'center');
-  cnText(ctx, '↑↓ 选择 · 回车 确认 · Esc 返回', W / 2, 500, 14, '#7a7294', 'center');
+  cnText(ctx, '电脑难度: ' + ['简单', '普通', '困难'][level] + '  (←/→ 调整)', W / 2, 482, 17, '#9adbe8', 'center');
+  cnText(ctx, '↑↓ 选择 · 回车 确认 · Esc 返回', W / 2, 516, 13, '#7a7294', 'center');
+}
+
+// ---------- online (room create/join) ----------
+const OKEY_ROWS = ['ABCDEFGH', 'JKLMNPQR', 'STUVWXYZ', '23456789'];
+function okeyRect(r, c) { return { x: W / 2 - 192 + c * 48, y: 300 + r * 46, w: 42, h: 40 }; }
+function okeyAt(x, y) {
+  for (let r = 0; r < OKEY_ROWS.length; r++) for (let c = 0; c < OKEY_ROWS[r].length; c++) {
+    const b = okeyRect(r, c);
+    if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return OKEY_ROWS[r][c];
+  }
+  if (x >= W / 2 + 200 && x <= W / 2 + 290 && y >= 300 && y <= 340) return '⌫';
+  if (x >= W / 2 + 200 && x <= W / 2 + 290 && y >= 352 && y <= 392) return '⏎';
+  return '';
+}
+function drawOnline(ctx, t, app) {
+  const o = app.online || { phase: 'menu', sel: 0, code: '', err: '' };
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#171430'); bg.addColorStop(1, '#100e20');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  cnText(ctx, '在线对战', W / 2, 80, 32, '#ffd866', 'center');
+  const netErr = (typeof Net !== 'undefined' && Net.err) || o.err;
+
+  if (o.phase === 'menu') {
+    const items = [['创建房间', '生成 4 位房间码,发给朋友'], ['加入房间', '输入朋友的房间码']];
+    for (let i = 0; i < 2; i++) {
+      const y = 220 + i * 90, on = o.sel === i;
+      if (on) { ctx.fillStyle = 'rgba(255,216,102,0.12)'; ctx.fillRect(W / 2 - 200, y - 34, 400, 64); }
+      cnText(ctx, (on ? '▶ ' : '') + items[i][0], W / 2, y, 28, on ? '#ffd866' : '#aaa2c0', 'center');
+      cnText(ctx, items[i][1], W / 2, y + 24, 14, on ? '#d8d0e8' : '#6a6288', 'center');
+    }
+    cnText(ctx, '双方都打开游戏网页即可联机 · 数据浏览器直连(P2P)', W / 2, 420, 13, '#7a7294', 'center');
+    cnText(ctx, '↑↓ 选择 · 回车 确认 · Esc 返回', W / 2, 500, 13, '#7a7294', 'center');
+  } else if (o.phase === 'host') {
+    const st = typeof Net !== 'undefined' ? Net.status : 'idle';
+    cnText(ctx, '房间码', W / 2, 180, 20, '#9adbe8', 'center');
+    // big code boxes
+    const code = (typeof Net !== 'undefined' && Net.code) || '----';
+    for (let i = 0; i < 4; i++) {
+      const bx = W / 2 - 150 + i * 78;
+      ctx.fillStyle = '#1f1c36'; ctx.fillRect(bx, 210, 66, 80);
+      ctx.strokeStyle = '#ffd866'; ctx.lineWidth = 2; ctx.strokeRect(bx + 1, 211, 64, 78);
+      pxText(ctx, code[i] || '', bx + 33, 268, 44, '#ffd866', 'center');
+    }
+    const dots = '...'.slice(0, 1 + (Math.floor(t * 2) % 3));
+    if (st === 'waiting') cnText(ctx, '把房间码发给朋友,等待加入' + dots, W / 2, 340, 18, PAL.white, 'center');
+    else if (st === 'connected') cnText(ctx, '对手已加入!进入选人…', W / 2, 340, 18, '#a0e8a0', 'center');
+    else cnText(ctx, '正在连接匹配服务器' + dots, W / 2, 340, 18, '#9adbe8', 'center');
+    cnText(ctx, 'Esc 取消', W / 2, 500, 13, '#7a7294', 'center');
+  } else if (o.phase === 'enter' || o.phase === 'join') {
+    cnText(ctx, '输入房间码', W / 2, 180, 20, '#9adbe8', 'center');
+    for (let i = 0; i < 4; i++) {
+      const bx = W / 2 - 150 + i * 78;
+      ctx.fillStyle = '#1f1c36'; ctx.fillRect(bx, 200, 66, 70);
+      ctx.strokeStyle = i === o.code.length && o.phase === 'enter' && Math.floor(t * 2) % 2 === 0 ? '#ffd866' : '#34305a';
+      ctx.lineWidth = 2; ctx.strokeRect(bx + 1, 201, 64, 68);
+      pxText(ctx, o.code[i] || '', bx + 33, 252, 40, PAL.white, 'center');
+    }
+    if (o.phase === 'join') {
+      const dots = '...'.slice(0, 1 + (Math.floor(t * 2) % 3));
+      cnText(ctx, '正在连接' + dots, W / 2, 288, 16, '#9adbe8', 'center');
+      cnText(ctx, 'Esc 取消', W / 2, 510, 13, '#7a7294', 'center');
+    } else {
+      // on-screen keypad (tap or type)
+      for (let r = 0; r < OKEY_ROWS.length; r++) for (let c = 0; c < OKEY_ROWS[r].length; c++) {
+        const b = okeyRect(r, c);
+        ctx.fillStyle = '#1f1c36'; ctx.fillRect(b.x, b.y, b.w, b.h);
+        ctx.strokeStyle = '#2e2a4c'; ctx.strokeRect(b.x + 0.5, b.y + 0.5, b.w, b.h);
+        pxText(ctx, OKEY_ROWS[r][c], b.x + b.w / 2, b.y + 28, 18, '#cfc8e0', 'center');
+      }
+      ctx.fillStyle = '#2a2040'; ctx.fillRect(W / 2 + 200, 300, 90, 40);
+      cnText(ctx, '删除', W / 2 + 245, 326, 15, '#ff8a7a', 'center');
+      ctx.fillStyle = o.code.length === 4 ? '#2a4030' : '#1f1c36'; ctx.fillRect(W / 2 + 200, 352, 90, 40);
+      cnText(ctx, '加入', W / 2 + 245, 378, 15, o.code.length === 4 ? '#a0e8a0' : '#555070', 'center');
+      cnText(ctx, '键盘直接输入 · 回车 加入 · Esc 返回', W / 2, 510, 13, '#7a7294', 'center');
+    }
+  }
+  if (netErr) cnText(ctx, '⚠ ' + netErr, W / 2, 460, 15, '#ff8a7a', 'center');
+}
+
+function drawNetFight(ctx, app) {
+  if (typeof Net === 'undefined' || !Net.inMatch()) return;
+  pxText(ctx, 'ROOM ' + Net.code + ' · ' + (Net.ping | 0) + 'ms', 10, 14, 10, '#8880a8');
+  if (Net.lock && Net.lock.stallFrames > 30) {
+    ctx.save(); ctx.fillStyle = 'rgba(10,8,18,0.55)'; ctx.fillRect(0, 0, W, H); ctx.restore();
+    const dots = '...'.slice(0, 1 + (Math.floor(app.t * 2) % 3));
+    cnText(ctx, '等待对方' + dots, W / 2, H / 2 - 10, 26, '#9adbe8', 'center');
+    cnText(ctx, '对方网络卡顿或切出了页面 · Esc 离开', W / 2, H / 2 + 22, 14, '#8880a8', 'center');
+  }
+}
+
+function drawNetToast(ctx, net) {
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, net.toastT);
+  skewPlate(ctx, W / 2 - 220, 84, 440, 38, 12, 'rgba(14,12,28,0.92)');
+  skewPlate(ctx, W / 2 - 220, 84, 440, 4, 12, '#ff8a7a');
+  cnText(ctx, net.toast, W / 2, 110, 16, '#ffd866', 'center');
+  ctx.restore();
 }
 
 const GRID_COLS = 7;
@@ -115,7 +214,8 @@ function drawSelect(ctx, t, app) {
   skewPlate(ctx, W / 2 - 220, 10, 440, 34, 14, 'rgba(14,12,28,0.9)');
   skewPlate(ctx, W / 2 - 220, 10, 440, 4, 14, phaseAcc);
   ctx.restore();
-  cnText(ctx, app.selPhase === 0 ? (app.mode === 'tut' ? '选择你的角色 (教程)' : 'P1 选择角色') : (app.mode === 'pvp' ? 'P2 选择角色' : '选择对手 (电脑)'), W / 2, 34, 20,
+  const netSel = app.mode === 'net' && typeof Net !== 'undefined';
+  cnText(ctx, netSel ? ('在线对战 · 房间 ' + Net.code + ' · 选择你的角色') : (app.selPhase === 0 ? (app.mode === 'tut' ? '选择你的角色 (教程)' : 'P1 选择角色') : (app.mode === 'pvp' ? 'P2 选择角色' : '选择对手 (电脑)')), W / 2, 34, 20,
     phaseAcc, 'center');
 
   for (let i = 0; i < roster.length; i++) {
@@ -146,9 +246,12 @@ function drawSelect(ctx, t, app) {
       if (curOn) ctx.drawImage(pimg, p.x + 17, p.y + 0, 78, 78);
       else ctx.drawImage(pimg, p.x + 20, p.y + 3, 72, 72);
     }
-    // P1/P2 pick badges
-    if (picked1) { ctx.fillStyle = '#6ec8ff'; ctx.fillRect(p.x + 2, p.y + 2, 24, 13); pxText(ctx, 'P1', p.x + 14, p.y + 13, 10, '#10233a', 'center', false); }
-    if (picked2) { ctx.fillStyle = '#ff8a7a'; ctx.fillRect(p.x + 86, p.y + 2, 24, 13); pxText(ctx, app.mode === 'pvp' ? 'P2' : 'CPU', p.x + 98, p.y + 13, 9, '#3a1210', 'center', false); }
+    // pick badges — net uses YOU/RIVAL (slot 0 = host, slot 1 = guest)
+    const isNet = app.mode === 'net' && typeof Net !== 'undefined';
+    const tag1 = isNet ? (Net.localIdx() === 0 ? 'YOU' : 'RIVAL') : 'P1';
+    const tag2 = isNet ? (Net.localIdx() === 1 ? 'YOU' : 'RIVAL') : (app.mode === 'pvp' ? 'P2' : 'CPU');
+    if (picked1) { ctx.fillStyle = '#6ec8ff'; ctx.fillRect(p.x + 2, p.y + 2, isNet ? 34 : 24, 13); pxText(ctx, tag1, p.x + (isNet ? 19 : 14), p.y + 13, 9, '#10233a', 'center', false); }
+    if (picked2) { ctx.fillStyle = '#ff8a7a'; ctx.fillRect(p.x + (isNet ? 76 : 86), p.y + 2, isNet ? 34 : 24, 13); pxText(ctx, tag2, p.x + (isNet ? 93 : 98), p.y + 13, 9, '#3a1210', 'center', false); }
     pxText(ctx, spec.name.split(' ')[0], p.x + 56, p.y + 86, 12, curOn ? '#ffd866' : '#cfc8e0', 'center');
   }
 
@@ -178,7 +281,16 @@ function drawSelect(ctx, t, app) {
       ctx.fillRect(bx + 36, y0 + 14 + i * 19, 150 * clamp(v, 0.08, 1), 8);
     }
   }
-  cnText(ctx, (app.selPhase === 0 ? 'P1: WASD 移动 · F 确认' : (app.mode === 'pvp' ? 'P2: 方向键 移动 · . 确认' : 'WASD 移动 · F 确认对手')) + ' · R 随机 · Tab 换场地(' + STAGES[app.stageIdx].name + ') · Esc 返回', W / 2, 528, 13, '#7a7294', 'center');
+  if (netSel) {
+    if (Net.localPick !== null) {
+      const dots = '...'.slice(0, 1 + (Math.floor(t * 2) % 3));
+      cnText(ctx, Net.remotePick !== null ? '双方已选定,开始!' : '已锁定,等待对方选择' + dots, W / 2, 528, 14, '#ffd866', 'center');
+    } else {
+      cnText(ctx, 'WASD 移动 · F 确认 · R 随机' + (Net.role === 'host' ? ' · Tab 换场地(' + STAGES[app.stageIdx].name + ')' : ' · 场地由房主选择') + ' · Esc 离开房间', W / 2, 528, 13, '#7a7294', 'center');
+    }
+  } else {
+    cnText(ctx, (app.selPhase === 0 ? 'P1: WASD 移动 · F 确认' : (app.mode === 'pvp' ? 'P2: 方向键 移动 · . 确认' : 'WASD 移动 · F 确认对手')) + ' · R 随机 · Tab 换场地(' + STAGES[app.stageIdx].name + ') · Esc 返回', W / 2, 528, 13, '#7a7294', 'center');
+  }
 }
 
 const HUD_ACCENT = ['#6ec8ff', '#ff8a7a'];
@@ -225,7 +337,8 @@ function drawPlate(ctx, game, app, i) {
   ctx.restore();
 
   // row 1: tag + name + round pips
-  pxText(ctx, (i === 0 ? (app.mode === 'cvc' ? 'CPU1' : 'P1') : (app.mode === 'pvp' ? 'P2' : app.mode === 'cvc' ? 'CPU2' : 'CPU')), tx(138), py + 17, 11, acc, align);
+  const netTag = app.mode === 'net' && typeof Net !== 'undefined' ? (i === Net.localIdx() ? 'YOU' : 'RIVAL') : null;
+  pxText(ctx, netTag || (i === 0 ? (app.mode === 'cvc' ? 'CPU1' : 'P1') : (app.mode === 'pvp' ? 'P2' : app.mode === 'cvc' ? 'CPU2' : 'CPU')), tx(138), py + 17, 11, acc, align);
   pxText(ctx, f.spec.name, tx(right ? 178 : 180), py + 18, 13, PAL.white, align);
   for (let p = 0; p < 2; p++) {
     const dx = tx(360 + p * 18), dy = py + 13;
@@ -316,7 +429,8 @@ function drawVsIntro(ctx, game, app) {
     }
     // name plates
     const nx = right ? W - 204 : 204;
-    pxText(ctx, i === 0 ? (app.mode === 'cvc' ? 'CPU1' : 'P1') : (app.mode === 'pvp' ? 'P2' : app.mode === 'cvc' ? 'CPU2' : 'CPU'), nx, 100, 20, HUD_ACCENT[i], 'center');
+    const vsTag = app.mode === 'net' && typeof Net !== 'undefined' ? (i === Net.localIdx() ? 'YOU' : 'RIVAL') : (i === 0 ? (app.mode === 'cvc' ? 'CPU1' : 'P1') : (app.mode === 'pvp' ? 'P2' : app.mode === 'cvc' ? 'CPU2' : 'CPU'));
+    pxText(ctx, vsTag, nx, 100, 20, HUD_ACCENT[i], 'center');
     pxText(ctx, f.spec.name, nx, 348, 22, PAL.white, 'center');
     if (f.spec.cname) cnText(ctx, f.spec.cname, nx, 378, 20, '#ffd866', 'center');
     cnText(ctx, '【' + f.spec.skill.cname + '】', nx, 404, 15, '#9adbe8', 'center');
@@ -471,11 +585,16 @@ function drawResult(ctx, t, app) {
   skewPlate(ctx, W / 2 - 230, 32, 460, 50, 18, 'rgba(14,12,28,0.9)');
   skewPlate(ctx, W / 2 - 230, 32, 460, 5, 18, acc);
   ctx.restore();
-  pxText(ctx, (wIdx === 0 ? (app.mode === 'cvc' ? 'CPU1 ' : 'P1 ') : (app.mode === 'pvp' ? 'P2 ' : (app.mode === 'cvc' ? 'CPU2 ' : 'CPU '))) + 'WINS!', W / 2, 70, 38, '#ffd866', 'center');
+  const netWin = app.mode === 'net' && typeof Net !== 'undefined' ? (wIdx === Net.localIdx() ? 'YOU WIN!' : 'YOU LOSE...') : null;
+  pxText(ctx, netWin || ((wIdx === 0 ? (app.mode === 'cvc' ? 'CPU1 ' : 'P1 ') : (app.mode === 'pvp' ? 'P2 ' : (app.mode === 'cvc' ? 'CPU2 ' : 'CPU '))) + 'WINS!'), W / 2, 70, 38, '#ffd866', 'center');
   pxText(ctx, spec.name + (spec.cname ? ' ' + spec.cname : ''), W / 2, 324, 24, PAL.white, 'center');
   cnText(ctx, '「' + spec.voice.win + '」', W / 2, 362, 20, '#9adbe8', 'center');
   cnText(ctx, '代表作: ' + spec.work, W / 2, 394, 14, '#8880a8', 'center');
-  if (Math.floor(t * 2) % 2 === 0) cnText(ctx, '回车 再战 · Backspace 重选角色 · Esc 回主菜单', W / 2, 480, 16, '#cfc8e0', 'center');
+  if (app.mode === 'net' && typeof Net !== 'undefined') {
+    const dots = '...'.slice(0, 1 + (Math.floor(t * 2) % 3));
+    if (Net.myReady) cnText(ctx, '等待对方再战' + dots + (Net.oppReady ? '' : ' · Esc 离开'), W / 2, 480, 16, '#ffd866', 'center');
+    else cnText(ctx, '回车 再战' + (Net.oppReady ? '(对方已准备!)' : '') + ' · Esc 离开房间', W / 2, 480, 16, Net.oppReady ? '#a0e8a0' : '#cfc8e0', 'center');
+  } else if (Math.floor(t * 2) % 2 === 0) cnText(ctx, '回车 再战 · Backspace 重选角色 · Esc 回主菜单', W / 2, 480, 16, '#cfc8e0', 'center');
   else cnText(ctx, '回车 再战 · Backspace 重选角色 · Esc 回主菜单', W / 2, 480, 16, '#8880a8', 'center');
 }
 

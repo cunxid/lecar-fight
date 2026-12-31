@@ -12,10 +12,11 @@ eq('cell20 (last)', TouchCtl.cellAt(54 + 6*126 + 50, 60 + 2*108 + 50, 21), 20);
 eq('beyond roster', TouchCtl.cellAt(54 + 0*126 + 50, 60 + 3*108 + 10, 21), -1);
 eq('left margin', TouchCtl.cellAt(10, 106, 21), -1);
 // mode rows at y=200+i*70, box 166..222 etc, x 260..700
-eq('mode row0', TouchCtl.modeRowAt(480, 200), 0);
-eq('mode row3 low half', TouchCtl.modeRowAt(480, 425), 3); // row3 box reaches y432
-eq('mode row3 proper', TouchCtl.modeRowAt(480, 405), 3);
-eq('difficulty left', TouchCtl.modeRowAt(300, 445), -2);
-eq('difficulty right', TouchCtl.modeRowAt(700, 445), -3);
-eq('mode miss', TouchCtl.modeRowAt(100, 200), -1);
+eq('mode row0', TouchCtl.modeRowAt(480, 164), 0);
+eq('mode row4 low half', TouchCtl.modeRowAt(480, 420), 4); // row4 box 376..426
+eq('mode row3 proper', TouchCtl.modeRowAt(480, 344), 3);
+eq('difficulty left', TouchCtl.modeRowAt(300, 482), -2);
+eq('difficulty right', TouchCtl.modeRowAt(700, 482), -3);
+eq('mode miss', TouchCtl.modeRowAt(100, 164), -1);
+eq('gap between rows', TouchCtl.modeRowAt(480, 190), -1);
 if (fail === 0) print('TOUCH TEST PASSED'); else { print(fail + ' failures'); quit(1); }

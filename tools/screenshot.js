@@ -14,6 +14,7 @@ load('js/stages/pitt.js');
 load('js/ai.js');
 load('js/roster.js');
 load('js/ui.js');
+load('js/net.js');
 load('js/tutorial.js');
 const CHARS = ['guanya', 'xiaoxuan', 'eliot', 'chaoyi', 'zeji', 'jin', 'giri', 'anoushka', 'wenli', 'cunxi', 'alexis', 'tonghe', 'lingxiao', 'angchen', 'yutong', 'jia', 'xinyao', 'chenyuan', 'wenhan', 'ishayu', 'yi'];
 for (const c of CHARS) load('js/characters/' + c + '.js');
