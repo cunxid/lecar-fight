@@ -182,6 +182,7 @@ class Fighter {
     if (this.stun > 0) {
       this.stun -= dt;
       this.state = 'hit';
+      if (this.vx * this.vx + this.vy * this.vy > 422500) game.launchTrail(this); // >650px/s: fire trail
       this.applyPhysics(game, dt, 0);
       if (this.stun <= 0) { this.state = this.onGround ? 'idle' : 'fall'; this.stun = 0; }
       c.latch();
@@ -221,12 +222,13 @@ class Fighter {
         this.dashDir = move !== 0 ? move : this.facing;
         Sfx.play('dash');
         game.afterimage(this, 4);
+        if (this.onGround) game.dust(this.x - this.dashDir * 14, this.y, 8);
       }
       // attack (0.12s buffer so taps eaten by hitstop still come out)
       if (c.pressed('attack')) this.atkBuf = 0.12;
       if (this.atkBuf > 0) {
         this.atkBuf = 0;
-        this.state = 'attack'; this.stateT = 0; this.didHit = false; this._lunged = false;
+        this.state = 'attack'; this.stateT = 0; this.didHit = false; this._lunged = false; this._swooshed = false;
         this.comboStep = this.comboT > 0 ? Math.min(this.comboStep + 1, 2) : 0;
         this.comboT = 0.65;
       }
@@ -241,6 +243,7 @@ class Fighter {
         game.afterimage(this, 2);
         game.hitstop(0.05);
         game.sparks(this.x, this.y - this.h / 2, 8, aura);
+        game.castBurst(this, aura);
       }
     }
 
@@ -256,6 +259,7 @@ class Fighter {
         const reach = 48, hh = 30;
         const hx = this.x + this.facing * (this.w / 2 + reach / 2);
         const hy = this.y - this.h / 2;
+        if (!this._swooshed) { this._swooshed = true; game.swooshFx(hx - this.facing * 8, hy, this.facing, heavy); }
         const opp = game.opponentOf(this);
         if (opp && opp.aliveState() && Math.abs(opp.x - hx) < (reach / 2 + opp.w / 2) && Math.abs((opp.y - opp.h / 2) - hy) < (hh / 2 + opp.h / 2)) {
           this.didHit = true;
@@ -263,8 +267,6 @@ class Fighter {
           const kx = heavy ? 430 : 170, ky = heavy ? -260 : -60;
           game.dealDamage(opp, { dmg, kx: kx * this.facing, ky, hitstun: heavy ? 0.42 : 0.24, source: this, kind: 'melee' });
           Sfx.play(heavy ? 'hit3' : (this.comboStep ? 'hit2' : 'hit1'));
-          game.hitstop(heavy ? 0.11 : 0.06);
-          game.shake(heavy ? 7 : 3);
         } else if (this.stateT >= startup && !this.didHit && this.stateT < startup + 0.02) {
           Sfx.play('whiff');
         }
@@ -294,6 +296,11 @@ class Fighter {
       if (!this.onGround) this.state = this.vy < -40 ? 'jump' : 'fall';
       else if (Math.abs(this.vx) > 40) this.state = 'run';
       else this.state = 'idle';
+    }
+    // turn-around skid dust
+    if (this.onGround && move !== 0 && move * this.vx < 0 && Math.abs(this.vx) > 200) {
+      this._skidT = (this._skidT || 0) - dt;
+      if (this._skidT <= 0) { this._skidT = 0.06; game.dust(this.x + Math.sign(this.vx) * 10, this.y, 2); }
     }
     c.latch();
   }
@@ -380,6 +387,8 @@ class Fighter {
     if (this.invuln && Math.floor(this.animT * 18) % 2 === 0 && !isKo && this.iframes > 0) return;
     ctx.save();
     ctx.translate(this.x, this.y);
+    // hitlag vibration (visual only — Math.random never touches the sim)
+    if (this._vibT > 0) ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
     ctx.scale(this.facing * VISUAL_SCALE, VISUAL_SCALE);
     if (isKo) {
       // tumble: spin the whole body as it blasts off
@@ -391,14 +400,24 @@ class Fighter {
       }
     } else {
       ctx.drawImage(f, -fw / 2, -fh + 2);
+      let bob = 0, hx = -20;
       if (headOk) {
-        let bob = 0, hx = -20;
         if (this.state === 'run') bob = Math.abs(Math.sin(this.animT * 12)) * 2;
         else if (this.state === 'idle') bob = Math.sin(this.animT * 3) * 1.2;
         if (this.state === 'attack') hx = -14;
         else if (this.state === 'hit') hx = -26;
         else if (this.state === 'cast') { bob = -2; }
         ctx.drawImage(head, hx, -fh - 8 + bob, 40, 40);
+      }
+      // hit white-flash: additive re-draw brightens the sprite toward white
+      if (this._flashT > 0) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(1, this._flashT / 0.13) * 0.85;
+        ctx.drawImage(f, -fw / 2, -fh + 2);
+        ctx.drawImage(f, -fw / 2, -fh + 2);
+        if (headOk) ctx.drawImage(head, hx, -fh - 8 + bob, 40, 40);
+        ctx.restore();
       }
     }
     ctx.restore();
@@ -460,23 +479,195 @@ class Game {
     target.vy = (o.ky || 0) / weight;
     if (o.ky && o.ky < 0) target.onGround = false;
     target.stun = Math.max(target.stun, o.hitstun || 0.2);
-    target.state = 'hit'; target.tint = 0.18;
-    this.popup(target.x, target.y - target.h - 8, '-' + dmg, o.kind === 'melee' ? '#ffd866' : '#ff9e64');
-    this.sparks(target.x, target.y - target.h / 2, 6, '#ffd866');
+    target.state = 'hit'; // white-flash + vibration below replace the old red tint overlay
+    // ---- Smash-style impact presentation (visual only, driven by sim events) ----
+    const power = Math.min(1, dmg / 16);
+    const lag = Math.min(0.17, 0.05 + dmg * 0.0062);     // hitlag scales with damage
+    this.hitstop(lag);
+    this.shake(Math.min(15, 2.5 + dmg * 0.6));
+    target._vibT = lag;                                   // victim vibrates through hitlag
+    target._flashT = 0.13;                                // white flash frames
+    const ix = target.x, iy = target.y - target.h * 0.62;
+    const dir = Math.atan2((o.ky || -60) / weight, ((o.kx || 0) / weight) || (0.001 * (src ? src.facing || 1 : 1)));
+    this.impactFx(ix, iy, dir, power, o.kind === 'melee' ? '#ffd866' : '#ff9e64');
+    this.sparks(ix, iy, 4 + Math.round(power * 10), '#ffd866');
+    if (dmg >= 11 && this.phase === 'fight') this.zoomPunch = { x: ix, y: iy, t: 0.18, max: 0.18, z: 0.03 + power * 0.05 };
+    const big = dmg >= 10;
+    this.popups.push({ x: target.x, y: target.y - target.h - 8, text: '-' + dmg, color: big ? '#ff6a5e' : (o.kind === 'melee' ? '#ffd866' : '#ff9e64'), t: 0.9, vy: -60, size: big ? 22 : 16, pop: true });
     Sfx.play('hurt');
     this.events.push({ t: this.time, type: 'damage', target: target.idx, dmg, kind: o.kind || '?' });
     if (target.hp <= 0) { target.hp = 0; this.ko(target); }
     return true;
   }
 
+  // Smash-style hit effect: rotated starburst spikes + shrinking core + knockback smear
+  impactFx(x, y, dir, power, color) {
+    const rng = this.rng;
+    const base = 18 + power * 46;
+    const rot = rng() * Math.PI;
+    this.fx.push({
+      t: 0.2 + power * 0.08, max: 0.2 + power * 0.08, x, y, rot, base, dir, power, color,
+      update(dt) { this.t -= dt; return this.t > 0; },
+      draw(ctx) {
+        const p = 1 - this.t / this.max, inv = 1 - p;
+        ctx.save(); ctx.translate(this.x, this.y);
+        // 4-point star spikes (kite quads), expanding + fading
+        ctx.rotate(this.rot);
+        const r = this.base * (0.5 + p * 0.9);
+        for (let pass = 0; pass < 2; pass++) {
+          const rr = pass ? r * 0.62 : r, wj = pass ? 3 : 5;
+          ctx.fillStyle = pass ? '#fff' : this.color;
+          ctx.globalAlpha = inv * (pass ? 0.95 : 0.8);
+          for (let i = 0; i < 4; i++) {
+            const a = i * Math.PI / 2 + (pass ? Math.PI / 4 : 0);
+            const ca = Math.cos(a), sa = Math.sin(a);
+            ctx.beginPath();
+            ctx.moveTo(ca * rr, sa * rr);
+            ctx.lineTo(-sa * wj, ca * wj);
+            ctx.lineTo(-ca * rr * 0.18, -sa * rr * 0.18);
+            ctx.lineTo(sa * wj, -ca * wj);
+            ctx.closePath(); ctx.fill();
+          }
+        }
+        ctx.rotate(-this.rot);
+        // shrinking white core
+        ctx.globalAlpha = inv;
+        ctx.fillStyle = '#fff';
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(0.5, (1 - p) * this.base * 0.34), 0, Math.PI * 2); ctx.fill();
+        // knockback smear wedges
+        if (this.power > 0.25) {
+          ctx.rotate(this.dir);
+          ctx.globalAlpha = inv * 0.7; ctx.strokeStyle = this.color; ctx.lineCap = 'round';
+          for (let i = -1; i <= 1; i++) {
+            ctx.lineWidth = i === 0 ? 4 : 2;
+            ctx.beginPath(); ctx.moveTo(this.base * 0.3, i * 9); ctx.lineTo(this.base * (0.9 + p * 1.3), i * 13); ctx.stroke();
+          }
+        }
+        ctx.restore();
+      },
+    });
+    if (power > 0.55) { // ring shockwave on heavy hits
+      this.fx.push({
+        t: 0.26, max: 0.26, x, y,
+        update(dt) { this.t -= dt; return this.t > 0; },
+        draw(ctx) {
+          const p = 1 - this.t / this.max;
+          ctx.save(); ctx.globalAlpha = (1 - p) * 0.8; ctx.strokeStyle = '#fff'; ctx.lineWidth = 3 - p * 2;
+          ctx.beginPath(); ctx.arc(this.x, this.y, 12 + p * 90, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+        },
+      });
+    }
+  }
+
+  // melee swing arc (shows even on whiff — reads as weight)
+  swooshFx(x, y, facing, heavy, color) {
+    this.fx.push({
+      t: 0.13, max: 0.13, x, y, facing, heavy, color: color || (heavy ? '#ffd866' : '#e8f0ff'),
+      update(dt) { this.t -= dt; return this.t > 0; },
+      draw(ctx) {
+        const p = 1 - this.t / this.max;
+        ctx.save(); ctx.translate(this.x, this.y); ctx.scale(this.facing, 1);
+        ctx.globalAlpha = (1 - p) * (this.heavy ? 0.85 : 0.6);
+        ctx.strokeStyle = this.color; ctx.lineCap = 'round';
+        const r = (this.heavy ? 34 : 26) + p * 10;
+        const a0 = -1.5 + p * 1.1, a1 = a0 + 1.25;
+        ctx.lineWidth = (this.heavy ? 7 : 5) * (1 - p * 0.6);
+        ctx.beginPath(); ctx.arc(0, 0, r, a0, a1); ctx.stroke();
+        ctx.lineWidth = 2; ctx.globalAlpha = (1 - p) * 0.5;
+        ctx.beginPath(); ctx.arc(0, 0, r - 7, a0 + 0.15, a1 - 0.1); ctx.stroke();
+        ctx.restore();
+      },
+    });
+  }
+
+  // skill-cast burst: energy lines converging on the caster + ground ring + rising motes
+  castBurst(f, color) {
+    const self = this;
+    this.fx.push({
+      t: 0.3, max: 0.3, x: f.x, y: f.y - f.h * 0.55, color,
+      update(dt) { this.t -= dt; return this.t > 0; },
+      draw(ctx) {
+        const p = 1 - this.t / this.max;
+        ctx.save(); ctx.translate(this.x, this.y);
+        ctx.strokeStyle = this.color; ctx.lineCap = 'round'; ctx.globalAlpha = (1 - p) * 0.9;
+        for (let i = 0; i < 10; i++) {
+          const a = i * (Math.PI * 2 / 10) + 0.5;
+          const r1 = 86 * (1 - p * 0.85), r0 = r1 - 26 * (1 - p * 0.5);
+          ctx.lineWidth = i % 2 ? 2 : 3;
+          ctx.beginPath(); ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * Math.max(6, r0), Math.sin(a) * Math.max(6, r0)); ctx.stroke();
+        }
+        ctx.restore();
+      },
+    });
+    this.fx.push({
+      t: 0.34, max: 0.34, x: f.x, gy: groundBelow(this, f), color,
+      update(dt) { this.t -= dt; return this.t > 0; },
+      draw(ctx) {
+        const p = 1 - this.t / this.max;
+        ctx.save(); ctx.globalAlpha = (1 - p) * 0.7; ctx.strokeStyle = this.color; ctx.lineWidth = 3 - p * 2;
+        ctx.beginPath(); ctx.ellipse(this.x, this.gy + 2, 14 + p * 56, 5 + p * 13, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      },
+    });
+    const tgt = f; let life = 0.4;
+    this.addUpdater(function (dt) {
+      life -= dt;
+      if (life <= 0 || self.particles.length > 420) return life > 0;
+      self.particles.push({
+        x: tgt.x + (self.rng() - 0.5) * tgt.w * 1.4, y: tgt.y - self.rng() * tgt.h,
+        vx: (self.rng() - 0.5) * 30, vy: -60 - self.rng() * 90,
+        t: 0.3 + self.rng() * 0.2, color: self.rng() < 0.3 ? '#fff' : color, size: 2 + self.rng() * 2, grav: -120,
+      });
+      return true;
+    });
+  }
+
+  // fire/ion trail while a fighter is launched at high speed
+  launchTrail(f) {
+    if (this.particles.length > 420) return;
+    const rng = this.rng;
+    for (let i = 0; i < 2; i++) {
+      this.particles.push({
+        x: f.x + (rng() - 0.5) * 16, y: f.y - f.h / 2 + (rng() - 0.5) * 20,
+        vx: -f.vx * 0.12 + (rng() - 0.5) * 40, vy: -f.vy * 0.12 + (rng() - 0.5) * 40,
+        t: 0.28 + rng() * 0.14, color: ['#fff', '#ffd866', '#ff9e64', '#ff6a5e'][(rng() * 4) | 0],
+        size: 3 + rng() * 3, grav: -60, shrink: true,
+      });
+    }
+  }
+
   ko(target) {
     target.state = 'ko'; target.vy = -760; target.vx = -target.facing * 420; target.onGround = false;
     this.phase = 'ko'; this.phaseT = 0;
     this.banner = 'K.O.!'; this.bannerSub = ''; this.bannerT = 0;
-    this.setSlowmo(0.3, 0.95);
-    this.shake(16); this.hitstop(0.18);
+    this.setSlowmo(0.22, 1.05);                    // Smash finisher slow-mo
+    this.shake(22); this.hitstop(0.26);
     const kx = target.x, kyy = target.y - target.h / 2;
     this.koFx = { x: kx, y: kyy };
+    this.impactFx(kx, kyy, Math.atan2(target.vy, target.vx || 0.001), 1, '#ffd866');
+    // dark vignette during the dramatic zoom
+    this.fx.push({ t: 1.5, max: 1.5, update(dt) { this.t -= dt; return this.t > 0; },
+      draw(ctx) {
+        const a = Math.min(1, this.t / 0.5) * 0.42;
+        ctx.save(); ctx.globalAlpha = a; ctx.fillStyle = '#06040c';
+        ctx.fillRect(-120, -120, W + 240, 90 + 120); ctx.fillRect(-120, H - 70, W + 240, 70 + 120);
+        ctx.fillRect(-120, -120, 70 + 120, H + 240); ctx.fillRect(W - 70, -120, 70 + 120, H + 240);
+        ctx.restore();
+      } });
+    // radial focus speedlines converging on the impact
+    this.fx.push({ t: 0.9, max: 0.9, x: kx, y: kyy, update(dt) { this.t -= dt; return this.t > 0; },
+      draw(ctx) {
+        const p = 1 - this.t / this.max;
+        ctx.save(); ctx.translate(this.x, this.y); ctx.globalAlpha = (1 - p) * 0.55;
+        ctx.strokeStyle = '#fff'; ctx.lineCap = 'round';
+        for (let i = 0; i < 18; i++) {
+          const a = i * (Math.PI * 2 / 18) + 0.35;
+          const r0 = 150 + ((i * 37) % 60) - p * 70, r1 = r0 + 70 + ((i * 23) % 50);
+          ctx.lineWidth = 1 + (i % 3);
+          ctx.beginPath(); ctx.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); ctx.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.stroke();
+        }
+        ctx.restore();
+      } });
     // white screen flash
     this.fx.push({ t: 0.26, update(dt) { this.t -= dt; return this.t > 0; },
       draw(ctx) { ctx.save(); ctx.globalAlpha = Math.max(0, this.t / 0.26) * 0.8; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H); ctx.restore(); } });
@@ -513,12 +704,14 @@ class Game {
 
   popup(x, y, text, color) { this.popups.push({ x, y, text, color, t: 0.9, vy: -60 }); }
   sparks(x, y, n, color) {
+    if (this.particles.length > 450) return;
     for (let i = 0; i < n; i++) {
       const a = this.rng() * Math.PI * 2, sp = 60 + this.rng() * 220;
       this.particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 60, t: 0.25 + this.rng() * 0.3, color, size: 2 + this.rng() * 2, grav: 600 });
     }
   }
   dust(x, y, n) {
+    if (this.particles.length > 450) return;
     for (let i = 0; i < n; i++) {
       this.particles.push({ x: x + (this.rng() - 0.5) * 24, y: y - 2, vx: (this.rng() - 0.5) * 120, vy: -this.rng() * 80, t: 0.3 + this.rng() * 0.2, color: '#b8ac96', size: 2, grav: 200 });
     }
@@ -570,9 +763,13 @@ class Game {
       if (f._hpShown === undefined || f._hpShown < f.hp) f._hpShown = f.hp;
       f._hpShown += (f.hp - f._hpShown) * Math.min(1, dt * 5);
       if (f._hpShown - f.hp < 0.3) f._hpShown = f.hp;
+      // hit-presentation timers tick through hitstop (they ARE the hitstop show)
+      if (f._vibT) f._vibT = Math.max(0, f._vibT - dt);
+      if (f._flashT) f._flashT = Math.max(0, f._flashT - dt);
     }
     if (this.castFx) { this.castFx.t += dt; if (this.castFx.t > 1.15) this.castFx = null; }
     if (this.hitstopT > 0) { this.hitstopT -= dt; return; }
+    if (this.zoomPunch) { this.zoomPunch.t -= dt; if (this.zoomPunch.t <= 0) this.zoomPunch = null; }
     if (this.slowmoT > 0) { this.slowmoT -= dt; if (this.slowmoT <= 0) this.slowmo = 1; }
     dt *= this.slowmo;
     this.time += dt;
@@ -634,7 +831,6 @@ class Game {
       if (p.t > 0 && tgt.aliveState() && !tgt.invuln && Math.abs(tgt.x - p.x) < tgt.w / 2 + p.r && Math.abs(tgt.y - tgt.h / 2 - p.y) < tgt.h / 2 + p.r) {
         const hit = this.dealDamage(tgt, { dmg: p.damage, kx: (p.kx !== undefined ? p.kx : Math.sign(p.vx) * 220), ky: p.ky !== undefined ? p.ky : -120, hitstun: p.hitstun || 0.22, source: p.owner, kind: 'projectile' });
         if (hit) {
-          this.hitstop(0.045); this.shake(3);
           if (p.onHit) { try { p.onHit(this, p, tgt); } catch (e) {} }
           if (!p.pierce) p.t = 0;
         }
@@ -680,6 +876,7 @@ class Game {
     for (const pt of this.particles) {
       pt.t -= dt; pt.vy += (pt.grav || 0) * dt;
       pt.x += pt.vx * dt; pt.y += pt.vy * dt;
+      if (pt.shrink && pt.size > 0.6) pt.size *= 1 - Math.min(0.9, dt * 4);
     }
     this.particles = this.particles.filter(p => p.t > 0);
     // popups
@@ -732,10 +929,18 @@ class Game {
     ctx.save();
     // visual-only randomness must NOT consume the shared sim rng (render rates differ per peer)
     if (this.shakeMag > 0.4) ctx.translate((Math.random() - 0.5) * this.shakeMag * 2, (Math.random() - 0.5) * this.shakeMag * 2);
-    // KO camera punch-in toward the impact point
+    // KO camera: hard punch-in that holds, then eases out (Smash finisher zoom)
     if (this.koFx && this.phase === 'ko') {
-      const z = 1 + 0.13 * Math.max(0, 1 - this.phaseT / 1.1);
-      const cx = Math.max(200, Math.min(W - 200, this.koFx.x)), cy = Math.max(140, Math.min(H - 140, this.koFx.y));
+      const pt = this.phaseT;
+      const k = pt < 0.55 ? 1 : Math.max(0, 1 - (pt - 0.55) / 0.75);
+      const z = 1 + 0.3 * (k < 1 ? (k * k * (3 - 2 * k)) : 1);
+      const cx = Math.max(220, Math.min(W - 220, this.koFx.x)), cy = Math.max(150, Math.min(H - 150, this.koFx.y));
+      ctx.translate(cx, cy); ctx.scale(z, z); ctx.translate(-cx, -cy);
+    } else if (this.zoomPunch) {
+      // micro zoom-punch on heavy hits
+      const zp = this.zoomPunch, p = Math.max(0, zp.t / zp.max);
+      const z = 1 + zp.z * p;
+      const cx = Math.max(220, Math.min(W - 220, zp.x)), cy = Math.max(150, Math.min(H - 150, zp.y));
       ctx.translate(cx, cy); ctx.scale(z, z); ctx.translate(-cx, -cy);
     }
     drawStage(ctx, this.stage, this.time);
@@ -778,11 +983,14 @@ class Game {
       ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
     }
     ctx.globalAlpha = 1;
-    // popups
+    // popups (damage numbers pop in with a scale punch)
     for (const p of this.popups) {
       ctx.save(); ctx.globalAlpha = Math.min(1, p.t * 3);
-      ctx.font = 'bold 16px "Courier New", monospace';
-      ctx.fillStyle = PAL.ink; ctx.fillText(p.text, p.x - 10 + 1, p.y + 1);
+      const base = p.size || 16;
+      const age = 0.9 - p.t;
+      const sc = p.pop ? (age < 0.12 ? 1.6 - age / 0.12 * 0.6 : 1) : 1;
+      ctx.font = 'bold ' + Math.round(base * sc) + 'px "Courier New", monospace';
+      ctx.fillStyle = PAL.ink; ctx.fillText(p.text, p.x - 10 + 2, p.y + 2);
       ctx.fillStyle = p.color; ctx.fillText(p.text, p.x - 10, p.y);
       ctx.restore();
     }

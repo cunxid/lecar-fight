@@ -20,15 +20,23 @@ function bootGame() {
   App.ctx = App.canvas.getContext('2d');
   App.ctx.imageSmoothingEnabled = false;
   App.roster = orderedRoster();
-  // anime-style portraits, hand-drawn per member (js/anime.js)
+  // real-photo pixelated heads/portraits (js/portraits.js); anime busts as fallback
   for (const spec of App.roster) {
     try {
       const sp = bakeFighterSprites(spec.appearance, 2, true);
-      sp.head = Anime.bake(spec.id, 'head', 40);
-      sp.port48 = Anime.bake(spec.id, 'bust', 48);
-      sp.port68 = Anime.bake(spec.id, 'bust', 68);
-      sp.port72 = Anime.bake(spec.id, 'bust', 72);
-      sp.port192 = Anime.bake(spec.id, 'bust', 192);
+      const ph = (typeof PORTRAITS !== 'undefined') && PORTRAITS[spec.id];
+      if (ph && typeof Image !== 'undefined') {
+        const mk = (url) => { const img = new Image(); img.src = url; return img; };
+        sp.head = mk(ph.head);
+        sp.port48 = mk(ph.port48); sp.port68 = mk(ph.port68);
+        sp.port72 = mk(ph.port72); sp.port192 = mk(ph.port192);
+      } else {
+        sp.head = Anime.bake(spec.id, 'head', 40);
+        sp.port48 = Anime.bake(spec.id, 'bust', 48);
+        sp.port68 = Anime.bake(spec.id, 'bust', 68);
+        sp.port72 = Anime.bake(spec.id, 'bust', 72);
+        sp.port192 = Anime.bake(spec.id, 'bust', 192);
+      }
       App.sprites[spec.id] = sp;
     } catch (e) { console.error('sprite bake failed', spec.id, e); }
   }

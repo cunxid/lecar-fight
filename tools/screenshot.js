@@ -20,6 +20,39 @@ const CHARS = ['guanya', 'xiaoxuan', 'eliot', 'chaoyi', 'zeji', 'jin', 'giri', '
 for (const c of CHARS) load('js/characters/' + c + '.js');
 load('js/game.js');
 
+// Inject real-photo heads (same data the browser uses, pre-decoded to raw RGBA
+// by tools/make_portraits.py since jsc can't decode PNG data URLs).
+try { load('build/px/heads_raw.js'); } catch (e) {}
+if (typeof PORTRAITS_RAW !== 'undefined') {
+  const D64 = {}; 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'.split('').forEach((ch, i) => D64[ch] = i);
+  const rawToCanvas = (o) => {
+    const cv = new SoftCanvas(o.w, o.h, 1), buf = cv.getContext('2d').buf;
+    const s = o.b64; let bi = 0;
+    const bytes = [];
+    for (let i = 0; i < s.length; i += 4) {
+      const a = D64[s[i]], b = D64[s[i + 1]], c = D64[s[i + 2]], d = D64[s[i + 3]];
+      bytes.push((a << 2) | (b >> 4));
+      if (s[i + 2] !== '=') bytes.push(((b & 15) << 4) | (c >> 2));
+      if (s[i + 3] !== '=') bytes.push(((c & 3) << 6) | d);
+    }
+    for (let p = 0; p < o.w * o.h; p++) {
+      const al = bytes[p * 4 + 3] / 255;
+      buf[p * 4] = (bytes[p * 4] / 255) * al;
+      buf[p * 4 + 1] = (bytes[p * 4 + 1] / 255) * al;
+      buf[p * 4 + 2] = (bytes[p * 4 + 2] / 255) * al;
+      buf[p * 4 + 3] = al;
+    }
+    return cv;
+  };
+  for (const id in PORTRAITS_RAW) {
+    const sp = App.sprites[id]; if (!sp) continue;
+    sp.head = rawToCanvas(PORTRAITS_RAW[id].head);
+    const p72 = rawToCanvas(PORTRAITS_RAW[id].port72);
+    sp.port48 = p72; sp.port68 = p72; sp.port72 = p72; sp.port192 = p72;
+  }
+  print('# photo heads injected');
+}
+
 const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 function b64(bytes) {
   let o = '';
@@ -63,8 +96,9 @@ pumpFrames(6); shot('07_cast');
 pumpFrames(30); shot('08_skill_fx');
 // damage + popups
 App.keys['KeyD'] = true; pumpFrames(30); App.keys['KeyD'] = false;
-App.keys['KeyF'] = true; pumpFrames(3); App.keys['KeyF'] = false; pumpFrames(10);
-shot('09_melee');
+App.keys['KeyF'] = true; pumpFrames(3); App.keys['KeyF'] = false; pumpFrames(4);
+shot('09_melee'); // mid-hitstop: impact star + swoosh + white flash
+pumpFrames(12); shot('09b_launch');
 // force KO
 if (App.game) {
   const t = App.game.f[1];

@@ -17,7 +17,7 @@ LeCAR Lab (CMU) 全员格斗小游戏 — 21 位现役成员，每人一套由�
 
 选人界面:`R` 随机选人,`Tab` 切换场景(NSH 实验室 / CMU Cut / Pittsburgh 夜景)。BO3,先胜两局。战斗中 `P` 暂停,`M` 静音,`Esc` 返回。
 
-演出(Smash 风):开场 VS 对阵闪屏 → READY → FIGHT!;底部斜切血条板(白色残血滞后条 + 技能 CD 条 + 胜场菱标);放技能弹出招式名横幅 + 残影;KO 时白闪 + 放射爆线 + 慢镜 + 镜头推近 + 翻滚吹飞 + 星星尾迹;胜利结算有旋转光辉与彩带。
+演出(Smash 风):开场 VS 对阵闪屏 → READY → FIGHT!;底部斜切血条板(白色残血滞后条 + 技能 CD 条 + 胜场菱标);命中按伤害缩放 hitlag + 受击震颤 + 白闪 + 星形冲击特效 + 冲击环 + 击退拖尾;挥拳弧光;重击镜头微推近;高速击飞火焰轨迹;放技能弹出招式名横幅 + 聚能线 + 残影;KO 终结慢镜 + 1.3× 戏剧变焦 + 暗角 + 放射聚焦线 + 翻滚吹飞 + 星星尾迹;胜利结算有旋转光辉与彩带。
 
 ## 操作
 
@@ -56,8 +56,7 @@ LeCAR Lab (CMU) 全员格斗小游戏 — 21 位现役成员，每人一套由�
 
 ## 开发 / 测试
 
-无构建步骤。全部 21 个动漫头像由 `js/anime.js` 参数化手绘（纯 canvas 矢量，运行时烘焙，无图片资源）。
-headless 预览：`jsc tools/render_anime.js | python3 tools/anime_png.py`；照片对照表 `python3 tools/compare_sheet.py`。
+无构建步骤。21 位成员使用真实照片像素化头像(`js/portraits.js`,由 `python3 tools/make_portraits.py` 从本地照片生成低清像素版,原图不入库);`js/anime.js` 参数化动漫头像保留作兜底。
 headless 测试(macOS 自带 jsc,无需 node):
 
 ```bash

@@ -324,15 +324,13 @@ function drawPlate(ctx, game, app, i) {
   const sp = app.sprites[f.spec.id];
   ctx.save();
   ctx.translate(70, py - 12); ctx.rotate(-0.045);
-  ctx.fillStyle = '#0e0c1c'; ctx.fillRect(-3, -3, 62, 62);
   ctx.fillStyle = accDk; ctx.fillRect(0, 0, 56, 56);
   if (sp) {
     const pimg = sp.port48 || sp.portrait;
     if (right) { ctx.translate(56, 0); ctx.scale(-1, 1); } // keep the face unmirrored
-    ctx.drawImage(pimg, 2, 2, 52, 52);
+    ctx.drawImage(pimg, 0, 0, 56, 56); // full-bleed, no frame
     if (right) { ctx.translate(56, 0); ctx.scale(-1, 1); }
   }
-  ctx.strokeStyle = acc; ctx.lineWidth = 2; ctx.strokeRect(-1, -1, 58, 58);
   ctx.restore();
   ctx.restore();
 
@@ -424,8 +422,6 @@ function drawVsIntro(ctx, game, app) {
       if (right) { ctx.translate(px + 96, 0); ctx.scale(-1, 1); ctx.translate(-(px + 96), 0); }
       ctx.drawImage(pimg, px, py, 192, 192);
       ctx.restore();
-      ctx.strokeStyle = HUD_ACCENT[i]; ctx.lineWidth = 3;
-      ctx.strokeRect(right ? W - 300 : 108, py, 192, 192);
     }
     // name plates
     const nx = right ? W - 204 : 204;
@@ -567,10 +563,7 @@ function drawResult(ctx, t, app) {
     const pimg = sp.port192 || sp.portrait;
     const pop = 1 + Math.sin(t * 2.4) * 0.012;
     ctx.translate(W / 2, 186); ctx.scale(pop, pop); ctx.rotate(-0.02);
-    ctx.fillStyle = '#0e0c1c'; ctx.fillRect(-101, -101, 202, 202);
-    ctx.drawImage(pimg, -96, -96, 192, 192);
-    ctx.strokeStyle = '#ffd866'; ctx.lineWidth = 4; ctx.strokeRect(-98, -98, 196, 196);
-    ctx.strokeStyle = acc; ctx.lineWidth = 2; ctx.strokeRect(-104, -104, 208, 208);
+    ctx.drawImage(pimg, -96, -96, 192, 192); // frameless
     ctx.restore();
     // winner's pixel body doing the victory pose
     ctx.save(); ctx.imageSmoothingEnabled = false;
