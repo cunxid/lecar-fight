@@ -1,0 +1,7 @@
+# NEVER publish lab members' personal photos or artifacts derived from them
+# (research/ also holds likeness notes + a saved copy of the pubs page — not needed at runtime)
+research/
+build/
+
+# local tooling noise
+.DS_Store

@@ -1,0 +1,24 @@
+html, body {
+  margin: 0; padding: 0;
+  background: #0c0a16;
+  height: 100%;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden;
+}
+#wrap {
+  position: relative;
+  width: min(100vw, calc(100vh * 16 / 9));
+  aspect-ratio: 16 / 9;
+}
+canvas {
+  width: 100%; height: 100%;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+  background: #16142a;
+  display: block;
+  outline: none;
+}
+#hint {
+  position: absolute; bottom: -1.6em; left: 0; right: 0;
+  color: #554e70; font: 11px monospace; text-align: center;
+}
