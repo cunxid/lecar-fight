@@ -61,7 +61,9 @@ function drawTitle(ctx, t, roster, sprites) {
     ctx.save(); ctx.translate(x, 430 + Math.sin(i * 1.7) * 4);
     ctx.drawImage(frame, -frame.width / 2, -frame.height);
     if (sp.head) {
+      ctx.imageSmoothingEnabled = true;
       ctx.drawImage(sp.head, -20, -frame.height - 10 + Math.abs(Math.sin(t * 12 + i)) * 2, 40, 40);
+      ctx.imageSmoothingEnabled = false;
     }
     ctx.restore();
   }
@@ -243,8 +245,10 @@ function drawSelect(ctx, t, app) {
     }
     const pimg = sp && (sp.port72 || sp.portrait);
     if (pimg) {
+      ctx.imageSmoothingEnabled = true;
       if (curOn) ctx.drawImage(pimg, p.x + 17, p.y + 0, 78, 78);
       else ctx.drawImage(pimg, p.x + 20, p.y + 3, 72, 72);
+      ctx.imageSmoothingEnabled = false;
     }
     // pick badges — net uses YOU/RIVAL (slot 0 = host, slot 1 = guest)
     const isNet = app.mode === 'net' && typeof Net !== 'undefined';
@@ -266,7 +270,7 @@ function drawSelect(ctx, t, app) {
     ctx.strokeStyle = '#34305a'; ctx.strokeRect(40.5, y0 + 0.5, W - 80, 96);
     const sp = app.sprites[spec.id];
     const pimg2 = sp && (sp.port68 || sp.portrait);
-    if (pimg2) ctx.drawImage(pimg2, 54, y0 + 14, 68, 68);
+    if (pimg2) { ctx.imageSmoothingEnabled = true; ctx.drawImage(pimg2, 54, y0 + 14, 68, 68); ctx.imageSmoothingEnabled = false; }
     pxText(ctx, spec.name + (spec.cname ? '  ' + spec.cname : ''), 140, y0 + 26, 18, '#ffd866');
     cnText(ctx, (spec.role === 'Faculty' ? '指导教授' : spec.role) + ' · 代表作: ' + spec.work, 140, y0 + 48, 14, '#9adbe8');
     cnText(ctx, spec.bio.zh, 140, y0 + 68, 13, '#cfc8e0');
@@ -326,9 +330,11 @@ function drawPlate(ctx, game, app, i) {
   ctx.translate(70, py - 12); ctx.rotate(-0.045);
   ctx.fillStyle = accDk; ctx.fillRect(0, 0, 56, 56);
   if (sp) {
-    const pimg = sp.port48 || sp.portrait;
+    const pimg = sp.port72 || sp.port48 || sp.portrait;
     if (right) { ctx.translate(56, 0); ctx.scale(-1, 1); } // keep the face unmirrored
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(pimg, 0, 0, 56, 56); // full-bleed, no frame
+    ctx.imageSmoothingEnabled = false;
     if (right) { ctx.translate(56, 0); ctx.scale(-1, 1); }
   }
   ctx.restore();
@@ -420,7 +426,9 @@ function drawVsIntro(ctx, game, app) {
       const px = right ? W - 300 : 108, py = 120;
       ctx.save();
       if (right) { ctx.translate(px + 96, 0); ctx.scale(-1, 1); ctx.translate(-(px + 96), 0); }
+      ctx.imageSmoothingEnabled = true;
       ctx.drawImage(pimg, px, py, 192, 192);
+      ctx.imageSmoothingEnabled = false;
       ctx.restore();
     }
     // name plates
@@ -559,7 +567,7 @@ function drawResult(ctx, t, app) {
   }
   const sp = app.sprites[spec.id];
   if (sp) {
-    ctx.save(); ctx.imageSmoothingEnabled = false;
+    ctx.save(); ctx.imageSmoothingEnabled = true; // real photo
     const pimg = sp.port192 || sp.portrait;
     const pop = 1 + Math.sin(t * 2.4) * 0.012;
     ctx.translate(W / 2, 186); ctx.scale(pop, pop); ctx.rotate(-0.02);
@@ -570,7 +578,7 @@ function drawResult(ctx, t, app) {
     const wf2 = sp.win;
     ctx.translate(W / 2 - 160, 288); ctx.scale(1.5, 1.5);
     ctx.drawImage(wf2, -wf2.width / 2, -wf2.height);
-    if (sp.head) ctx.drawImage(sp.head, -20, -wf2.height - 10 + Math.sin(t * 3) * 1.5, 40, 40);
+    if (sp.head) { ctx.imageSmoothingEnabled = true; ctx.drawImage(sp.head, -20, -wf2.height - 10 + Math.sin(t * 3) * 1.5, 40, 40); ctx.imageSmoothingEnabled = false; }
     ctx.restore();
   }
   // WINS! ribbon

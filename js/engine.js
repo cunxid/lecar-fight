@@ -396,7 +396,8 @@ class Fighter {
       ctx.drawImage(f, -fh / 2 - 10, -f.height + 8);
       if (headOk) {
         ctx.save(); ctx.translate(fh / 2 - 6, -26); ctx.rotate(Math.PI / 2);
-        ctx.drawImage(head, -20, -20, 40, 40); ctx.restore();
+        ctx.imageSmoothingEnabled = true; // real-photo head: smooth, not nearest
+        ctx.drawImage(head, -20, -20, 40, 40); ctx.imageSmoothingEnabled = false; ctx.restore();
       }
     } else {
       ctx.drawImage(f, -fw / 2, -fh + 2);
@@ -407,7 +408,9 @@ class Fighter {
         if (this.state === 'attack') hx = -14;
         else if (this.state === 'hit') hx = -26;
         else if (this.state === 'cast') { bob = -2; }
+        ctx.imageSmoothingEnabled = true; // real-photo head: smooth, not nearest
         ctx.drawImage(head, hx, -fh - 8 + bob, 40, 40);
+        ctx.imageSmoothingEnabled = false;
       }
       // hit white-flash: additive re-draw brightens the sprite toward white
       if (this._flashT > 0) {
@@ -416,7 +419,7 @@ class Fighter {
         ctx.globalAlpha = Math.min(1, this._flashT / 0.13) * 0.85;
         ctx.drawImage(f, -fw / 2, -fh + 2);
         ctx.drawImage(f, -fw / 2, -fh + 2);
-        if (headOk) ctx.drawImage(head, hx, -fh - 8 + bob, 40, 40);
+        if (headOk) { ctx.imageSmoothingEnabled = true; ctx.drawImage(head, hx, -fh - 8 + bob, 40, 40); ctx.imageSmoothingEnabled = false; }
         ctx.restore();
       }
     }
