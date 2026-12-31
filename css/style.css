@@ -22,3 +22,56 @@ canvas {
   position: absolute; bottom: -1.6em; left: 0; right: 0;
   color: #554e70; font: 11px monospace; text-align: center;
 }
+
+/* ---------- touch controls (created by js/touch.js on touch devices) ---------- */
+.tc, .tcbar { position: absolute; z-index: 5; display: none;
+  touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.tcb { display: none; align-items: center; justify-content: center;
+  border-radius: 50%; aspect-ratio: 1;
+  background: rgba(36, 32, 66, 0.55); border: 2px solid rgba(154, 219, 232, 0.55);
+  color: #d8ecff; font: bold clamp(14px, 3.4vmin, 22px) "PingFang SC", sans-serif; }
+.tcb:active { background: rgba(110, 200, 255, 0.35); }
+.tc-pad { left: 2.5%; bottom: 4%; width: 34%; height: 30%;
+  border-radius: 14px; background: rgba(36, 32, 66, 0.3);
+  border: 1px solid rgba(154, 219, 232, 0.25); }
+.tc-zone { position: absolute; top: 0; height: 100%; display: flex;
+  align-items: center; justify-content: center; pointer-events: none;
+  color: rgba(216, 236, 255, 0.7); font: bold clamp(16px, 4vmin, 26px) sans-serif; }
+.tc-zl { left: 0; width: 38%; border-right: 1px solid rgba(154,219,232,0.15); }
+.tc-zm { left: 38%; width: 24%; }
+.tc-zr { right: 0; width: 38%; border-left: 1px solid rgba(154,219,232,0.15); }
+.tc-atk { right: 3%; bottom: 4%; width: 13%; border-color: rgba(255, 138, 122, 0.6); }
+.tc-jmp { right: 16.5%; bottom: 20%; width: 11%; }
+.tc-skl { right: 16%; bottom: 3%; width: 10%; border-color: rgba(255, 216, 102, 0.6); }
+.tc-dsh { right: 27%; bottom: 16%; width: 8.5%; }
+.tc-pause { top: 2%; right: 2%; width: 6%; border-radius: 12px; font-size: clamp(12px, 2.6vmin, 18px); }
+.tcbar { left: 0; right: 0; bottom: 1.5%; justify-content: center; gap: 3%; }
+.tcr { border-radius: 10px; padding: 1.6% 3.4%;
+  background: rgba(36, 32, 66, 0.8); border: 2px solid rgba(154, 219, 232, 0.55);
+  color: #d8ecff; font: bold clamp(13px, 3vmin, 20px) "PingFang SC", sans-serif; }
+.tcr:active { background: rgba(110, 200, 255, 0.35); }
+
+/* mobile viewport hardening */
+html, body { height: 100dvh; overscroll-behavior: none; }
+#wrap { width: min(100vw, calc(100dvh * 16 / 9)); touch-action: none; }
+canvas { touch-action: none; }
+@media (pointer: coarse) { #hint { display: none; } }
+
+/* safe-area (home-indicator iPhones, landscape) */
+.tc-pad, .tc-atk { bottom: calc(4% + env(safe-area-inset-bottom, 0px)); }
+.tc-skl { bottom: calc(3% + env(safe-area-inset-bottom, 0px)); }
+.tcbar { bottom: calc(1.5% + env(safe-area-inset-bottom, 0px)); }
+/* bars must not swallow canvas taps between buttons */
+.tcbar { pointer-events: none; }
+.tcr { pointer-events: auto; }
+
+/* portrait rotate hint (phones only) */
+#rot { display: none; }
+@media (orientation: portrait) and (pointer: coarse) {
+  #rot { display: flex; position: fixed; inset: 0; z-index: 9;
+    background: rgba(12, 10, 22, 0.94); color: #ffd866;
+    font: bold 20px "PingFang SC", "Microsoft YaHei", sans-serif;
+    align-items: center; justify-content: center; text-align: center;
+    touch-action: none; }
+}

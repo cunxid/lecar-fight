@@ -35,7 +35,8 @@ function bootGame() {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', e => { App.keys[e.code] = false; });
   window.addEventListener('mousedown', () => Sfx.unlock());
-  window.addEventListener('blur', () => { App.keys = {}; });
+  // touch buttons manage their own release; a mid-touch blur wipe would drop a held direction
+  window.addEventListener('blur', () => { if (typeof TouchCtl === 'undefined' || !TouchCtl.enabled) App.keys = {}; });
   requestAnimationFrame(frame);
 }
 
