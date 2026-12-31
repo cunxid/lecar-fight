@@ -36,11 +36,30 @@ class CpuBrain {
     if (this.mode === 'approach' || (this.mode === 'attack' && adx > 70)) {
       if (dx > 14) c.right = true; else if (dx < -14) c.left = true;
     } else if (this.mode === 'retreat') {
-      if (dx > 0) c.left = true; else c.right = true;
-      if ((f.x < 120 && dx > 0) || (f.x > W - 120 && dx < 0)) { // cornered → jump out
-        if (this.rng() < 0.1 * reactMul) { c.up = true; this.holdJump = 0.3; this.mode = 'approach'; }
+      let dir = dx > 0 ? -1 : 1; // away from opponent
+      if ((dir < 0 && f.x < 150) || (dir > 0 && f.x > W - 150)) {
+        // no room behind: vault over the opponent toward center instead of grinding the wall
+        dir = -dir;
+        if (f.onGround && this.rng() < 0.3 * reactMul) { c.up = true; this.holdJump = 0.4; }
+        if (f.dashCd <= 0 && this.rng() < 0.06 * reactMul) c.dash = true;
       }
+      c.left = dir < 0; c.right = dir > 0;
     }
+
+    // un-wedge: both fighters jammed in the same corner → break toward center
+    const EDGE = 200;
+    const jamR = f.x > W - EDGE && opp.x > W - EDGE, jamL = f.x < EDGE && opp.x < EDGE;
+    if ((jamR || jamL) && f.onGround !== undefined) {
+      this.jamT = (this.jamT || 0) + dt;
+      if (this.jamT > 0.8) {
+        c.left = jamR; c.right = jamL;
+        this.escaping = 0.5; // and stop swinging — attacks re-wedge the corner
+        if (f.onGround && this.rng() < 0.3 * reactMul) { c.up = true; this.holdJump = 0.45; }
+        if (f.dashCd <= 0 && this.rng() < 0.14 * reactMul) c.dash = true;
+        if (this.jamT > 2.4) this.jamT = 0.7; // keep pressing the escape
+      }
+    } else this.jamT = 0;
+    if (this.escaping > 0) this.escaping -= dt;
 
     // vertical: chase onto platforms
     if (dy < -60 && f.onGround && this.rng() < 0.05 * reactMul) { c.up = true; this.holdJump = 0.3; }
@@ -61,8 +80,8 @@ class CpuBrain {
       }
     }
 
-    // attack in range
-    if (adx < 86 && Math.abs(dy) < 60 && this.rng() < [0.05, 0.12, 0.3][this.level]) c.attack = true;
+    // attack in range (not while escaping a corner wedge)
+    if (!(this.escaping > 0) && adx < 86 && Math.abs(dy) < 60 && this.rng() < [0.05, 0.12, 0.3][this.level]) c.attack = true;
 
     // skill usage: generic heuristic by range + cooldown
     if (f.skillCd <= 0) {

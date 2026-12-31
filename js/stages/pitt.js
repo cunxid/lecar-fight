@@ -22,15 +22,31 @@ STAGE_BG.pitt = (function () {
     { x: 618, w: 44, t: 248, k: 'oxf' }, { x: 666, w: 44, t: 216, k: 'gulf' }, { x: 714, w: 34, t: 258, k: 'kop' },
     { x: 752, w: 36, t: 320, k: 'f' },
   ];
-  const WIN = []; // [x, y, cool?, alpha, phase, twinkles?]
+  const WIN = []; // [x, y, cool?, alpha, phase, mode(0 steady|1 twinkle|2 floor-toggle), floorSeed, togglePeriod]
   {
     let s = 7;
-    for (const b of F) for (let wx = b.x + 4; wx <= b.x + b.w - 7; wx += 7) for (let wy = b.t + 8; wy < 396; wy += 9) {
-      s++;
-      const r = rnd(s * 3.7 + wx * 0.13 + wy * 1.9);
-      if (r > (wy < 250 ? 0.3 : 0.15)) continue;
-      WIN.push([wx, wy, rnd(s + 0.5) < 0.14, wy < 250 ? 0.42 + rnd(s + 1.1) * 0.3 : 0.16 + rnd(s + 1.1) * 0.2, rnd(s + 2.3) * 6.28, rnd(s + 3.1) < 0.12]);
+    for (let bi = 0; bi < F.length; bi++) {
+      const b = F[bi];
+      for (let wx = b.x + 4; wx <= b.x + b.w - 7; wx += 7) for (let wy = b.t + 8; wy < 396; wy += 9) {
+        s++;
+        const r = rnd(s * 3.7 + wx * 0.13 + wy * 1.9);
+        if (r > (wy < 250 ? 0.3 : 0.15)) continue;
+        const fl = Math.floor((wy - b.t) / 9); // floor index: whole floors toggle together
+        const mode = rnd(s + 3.1) < 0.12 ? 1 : (rnd(s + 4.3) < 0.4 ? 2 : 0);
+        WIN.push([wx, wy, rnd(s + 0.5) < 0.14, wy < 250 ? 0.42 + rnd(s + 1.1) * 0.3 : 0.16 + rnd(s + 1.1) * 0.2, rnd(s + 2.3) * 6.28,
+          mode, bi * 37.3 + fl * 9.1, 6 + rnd(bi * 3.3 + fl * 1.7) * 7]);
+      }
     }
+  }
+  const UPMC = []; // pixel-glyph sign (headless-safe; no fillText) [x, y, w, h, letterIdx]
+  {
+    const G = [
+      [[0, 0, 1, 5], [3, 0, 1, 5], [1, 4, 2, 1]],               // U
+      [[0, 0, 1, 5], [1, 0, 2, 1], [3, 1, 1, 1], [1, 2, 2, 1]], // P
+      [[0, 0, 1, 5], [3, 0, 1, 5], [1, 1, 1, 1], [2, 1, 1, 1]], // M
+      [[1, 0, 3, 1], [0, 1, 1, 3], [1, 4, 3, 1]],               // C
+    ];
+    for (let L = 0; L < 4; L++) for (const [gx, gy, gw, gh] of G[L]) UPMC.push([512 + L * 11 + gx * 2, 154 + gy * 2, gw * 2, gh * 2, L]);
   }
   const ridgeY = x => clamp(398 - (x - 640) * 0.33, 294, 398);
   const HOUSES = [];
@@ -44,6 +60,7 @@ STAGE_BG.pitt = (function () {
   const REFL = [ // [x, w, color, strength, phase]
     [262, 3, GOLD, 0.5, 0], [634, 3, GOLD, 0.4, 2], [532, 5, '#e8e2f2', 0.3, 1], [411, 3, COOL, 0.22, 3],
     [313, 2, '#ffcf6a', 0.3, 4], [70, 6, '#cfe2ff', 0.32, 5], [226, 2, '#ff9a8a', 0.18, 6],
+    [530, 2, '#ff5a4a', 0.13, 2.6], [688, 3, '#ffb86c', 0.18, 5.2], // US Steel beacons + Gulf amber
   ];
   const FARC = mixc(SKY1, '#2a1535', 0.42), BODY = '#221231', BODY_D = '#1a0d28';
 
@@ -62,12 +79,25 @@ STAGE_BG.pitt = (function () {
     // ---- smooth the harness sky-band seam (y≈200) ----
     for (let i = 0; i < 6; i++) { ctx.fillStyle = mixc(SKY0, SKY1, (i + 0.5) / 6); ctx.fillRect(0, 183 + i * 3, W, 3); }
 
-    // ---- stars ----
+    // ---- stars (big ones occasionally burst into a + sparkle) ----
     for (const [sx, sy, ss, ph, f] of STARS) {
       ctx.globalAlpha = 0.25 + 0.4 * (0.5 + 0.5 * Math.sin(time * f + ph));
       ctx.fillStyle = ph % 2 < 1 ? '#ffd8a8' : '#d8d2f0'; ctx.fillRect(sx, sy, ss, ss);
+      if (ss === 2) {
+        const sp = (time * 0.5 + ph * 2) % 9;
+        if (sp < 0.6) {
+          ctx.globalAlpha = 0.55 * Math.sin(Math.PI * sp / 0.6);
+          ctx.fillStyle = '#fff4e0'; ctx.fillRect(sx - 2, sy + 0.5, 6, 1); ctx.fillRect(sx + 0.5, sy - 2, 1, 6);
+        }
+      }
     }
     ctx.globalAlpha = 1;
+    // satellite: lone slow pixel gliding on a long diagonal orbit
+    {
+      const sx2 = ((time * 9 + 400) % 1100) - 70, sy2 = 14 + sx2 * 0.02;
+      ctx.globalAlpha = 0.3 + 0.15 * Math.sin(time * 2.7); ctx.fillStyle = '#cfe2ff';
+      ctx.fillRect(sx2, sy2, 1, 1); ctx.globalAlpha = 1;
+    }
     // shooting star (sometimes)
     {
       const k = Math.floor(time / 9), t2 = time % 9;
@@ -82,12 +112,13 @@ STAGE_BG.pitt = (function () {
         ctx.globalAlpha = 1;
       }
     }
-    // crescent moon + soft halo
-    ctx.fillStyle = withAlpha('#f6e3d4', 0.05); ctx.beginPath(); ctx.arc(724, 78, 34, 0, 6.3); ctx.fill();
-    ctx.fillStyle = withAlpha('#f6e3d4', 0.07); ctx.beginPath(); ctx.arc(724, 78, 26, 0, 6.3); ctx.fill();
+    // crescent moon + slowly breathing halo + glint on the lit limb
+    ctx.fillStyle = withAlpha('#f6e3d4', 0.042 + 0.018 * Math.sin(time * 0.3)); ctx.beginPath(); ctx.arc(724, 78, 34, 0, 6.3); ctx.fill();
+    ctx.fillStyle = withAlpha('#f6e3d4', 0.062 + 0.018 * Math.sin(time * 0.3 + 1)); ctx.beginPath(); ctx.arc(724, 78, 26, 0, 6.3); ctx.fill();
     ctx.fillStyle = '#f6e3d4'; ctx.beginPath(); ctx.arc(724, 78, 19, 0, 6.3); ctx.fill();
     ctx.fillStyle = '#efd4c4'; ctx.fillRect(716, 70, 3, 3); ctx.fillRect(726, 84, 4, 3); ctx.fillRect(712, 82, 2, 2);
     ctx.fillStyle = SKY0; ctx.beginPath(); ctx.arc(716, 72, 17, 0, 6.3); ctx.fill();
+    ctx.globalAlpha = 0.35 + 0.3 * Math.sin(time * 0.8); ctx.fillStyle = '#fff4e0'; ctx.fillRect(733, 87, 2, 2); ctx.globalAlpha = 1;
     // airplane with nav lights
     {
       const px = ((time * 26) % (W + 420)) - 210, py = 52 + 5 * Math.sin(time * 0.6);
@@ -95,6 +126,17 @@ STAGE_BG.pitt = (function () {
       ctx.globalAlpha = 0.4; ctx.fillStyle = '#58e07a'; ctx.fillRect(px + 8, py, 1, 1);
       if ((time * 2.4) % 1 < 0.14) { ctx.globalAlpha = 0.9; ctx.fillStyle = '#ff6a5a'; ctx.fillRect(px - 2, py, 2, 2); }
       ctx.globalAlpha = 1;
+    }
+    // second, farther jet: westbound, higher, only ~30% of a 34s cycle, double white strobe
+    {
+      const pt = time % 34;
+      if (pt < 10) {
+        const p = pt / 10, px3 = W + 60 - p * (W + 140), py3 = 24 + p * 9 + 2 * Math.sin(time * 0.9);
+        ctx.globalAlpha = 0.4; ctx.fillStyle = '#b8bcd8'; ctx.fillRect(px3, py3, 5, 1);
+        const st2 = (time * 1.8) % 1;
+        if (st2 < 0.08 || (st2 > 0.18 && st2 < 0.26)) { ctx.globalAlpha = 0.85; ctx.fillStyle = '#f0f4ff'; ctx.fillRect(px3 + 2, py3 - 1, 2, 2); }
+        ctx.globalAlpha = 1;
+      }
     }
     // drifting clouds (chunky two-tone)
     for (let i = 0; i < 3; i++) {
@@ -142,6 +184,15 @@ STAGE_BG.pitt = (function () {
     for (let i = 0; i < 14; i++) { const b = BACK[i % BACK.length]; ctx.fillRect(b[0] + 4 + (i * 11) % (b[1] - 8), b[2] + 8 + (i * 23) % 60, 2, 2); }
     ctx.globalAlpha = 1;
 
+    // ---- stadium searchlight beams sweeping the sky (very faint cones) ----
+    for (let i = 0; i < 2; i++) {
+      const ang = (i ? -1 : 1) * 0.38 * Math.sin(time * 0.13 + i * 2.3);
+      ctx.save(); ctx.translate(74, 372); ctx.rotate(ang);
+      ctx.fillStyle = withAlpha('#cfe2ff', 0.028);
+      ctx.beginPath(); ctx.moveTo(-2, 0); ctx.lineTo(-9, -236); ctx.lineTo(9, -236); ctx.lineTo(2, 0); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+
     // ---- stadium glow + bowl (far left, north shore) ----
     const sg = 0.045 + 0.012 * Math.sin(time * 0.7);
     ctx.fillStyle = withAlpha('#d7e8ff', sg); ctx.beginPath(); ctx.ellipse(70, 372, 95, 38, 0, 0, 6.3); ctx.fill();
@@ -159,6 +210,30 @@ STAGE_BG.pitt = (function () {
       ctx.fillStyle = '#1c0e26'; ctx.fillRect(lx, 356, 1, 18);
       ctx.fillStyle = withAlpha('#eef4ff', 0.75); ctx.fillRect(lx - 2, 354, 5, 2);
     }
+    // ballpark fireworks: rare launch + 10-spark burst with gravity droop (above the band)
+    {
+      const fk = Math.floor(time / 11), ft = time - fk * 11;
+      if (rnd(fk * 5.3) < 0.55) {
+        const bx3 = 56 + rnd(fk * 3.1) * 60, by3 = 282 + rnd(fk * 9.7) * 26;
+        const hue = fk % 3 === 0 ? '#ffd866' : (fk % 3 === 1 ? '#ff9ab8' : '#8ae8d0');
+        if (ft < 0.9) { // rising tracer
+          const p = ft / 0.9, ty = 368 - (368 - by3) * p;
+          ctx.globalAlpha = 0.7 * p; ctx.fillStyle = '#fff0c8'; ctx.fillRect(bx3, ty, 1, 2);
+          ctx.globalAlpha = 0.25 * p; ctx.fillRect(bx3, ty + 3, 1, 4);
+        } else if (ft < 2.8) { // burst
+          const tb = (ft - 0.9) / 1.9, rad = Math.pow(tb, 0.55) * 24;
+          for (let s2 = 0; s2 < 10; s2++) {
+            const ang2 = s2 * 0.628 + rnd(fk + s2) * 0.5;
+            ctx.globalAlpha = (1 - tb) * (0.6 + 0.3 * Math.sin(time * 9 + s2));
+            ctx.fillStyle = s2 % 3 ? hue : '#fff0c8';
+            ctx.fillRect(bx3 + Math.cos(ang2) * rad, by3 + Math.sin(ang2) * rad * 0.85 + tb * tb * 12, 2, 2);
+          }
+          ctx.globalAlpha = (1 - tb) * 0.07; ctx.fillStyle = hue;
+          ctx.beginPath(); ctx.arc(bx3, by3 + 4, 14 + rad, 0, 6.3); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
+    }
 
     // ---- downtown skyline ----
     for (const b of F) { // bodies + rooflines
@@ -166,12 +241,28 @@ STAGE_BG.pitt = (function () {
       ctx.fillRect(b.x, b.t, b.w, 408 - b.t);
       ctx.fillStyle = mixc(BODY, '#b86a6a', 0.3); ctx.globalAlpha = 0.5; ctx.fillRect(b.x, b.t, b.w, 1); ctx.globalAlpha = 1;
     }
-    // windows (dimmer low in the fighter band)
-    for (const [wx, wy, cool, wa, ph, tw] of WIN) {
-      ctx.globalAlpha = tw ? wa * (0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * 1.1 + ph))) : wa;
+    // windows (dimmer low in the fighter band); some twinkle, some toggle by whole floors
+    for (const [wx, wy, cool, wa, ph, mode, sd, per] of WIN) {
+      let lit = 1;
+      if (mode === 1) lit = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(time * 1.1 + ph));
+      else if (mode === 2) { // slow on/off in floor-synced patterns, soft 12% fade edge
+        const cyc = time / per + sd, k = Math.floor(cyc), f = cyc - k;
+        const on = rnd(sd + k * 13.1) < 0.72 ? 1 : 0.12, pv = rnd(sd + k * 13.1 - 13.1) < 0.72 ? 1 : 0.12;
+        lit = f < 0.12 ? pv + (on - pv) * (f / 0.12) : on;
+      }
+      ctx.globalAlpha = wa * lit;
       ctx.fillStyle = cool ? COOL : WARM; ctx.fillRect(wx, wy, 2, 3);
     }
     ctx.globalAlpha = 1;
+    { // rooftop steam vent drifting off the BNY roof
+      for (let k2 = 0; k2 < 3; k2++) {
+        const st = (time * 0.4 + k2 / 3) % 1;
+        ctx.globalAlpha = 0.07 * (1 - st) * (0.6 + 0.4 * Math.sin(time * 0.7 + k2 * 2));
+        ctx.fillStyle = '#d8c8d8';
+        ctx.beginPath(); ctx.arc(236 + st * 14 + 2 * Math.sin(time + k2), 226 - st * 16, 2 + st * 4, 0, 6.3); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
     { // BNY Mellon: vertical ribs
       ctx.fillStyle = '#120a1e'; ctx.globalAlpha = 0.6;
       for (let x = 196; x < 244; x += 6) ctx.fillRect(x, 232, 1, 170);
@@ -198,17 +289,26 @@ STAGE_BG.pitt = (function () {
       ctx.beginPath(); ctx.moveTo(438, 206); ctx.lineTo(444, 188); ctx.lineTo(450, 206); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.moveTo(388, 206); ctx.lineTo(392, 194); ctx.lineTo(396, 206); ctx.closePath(); ctx.fill();
       ctx.beginPath(); ctx.moveTo(428, 206); ctx.lineTo(432, 194); ctx.lineTo(436, 206); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = COOL; ctx.globalAlpha = 0.75;
-      ctx.fillRect(411, 170, 2, 2); ctx.fillRect(379, 186, 2, 2); ctx.fillRect(443, 186, 2, 2);
-      ctx.globalAlpha = 0.4; ctx.fillRect(391, 192, 2, 2); ctx.fillRect(431, 192, 2, 2);
+      ctx.fillStyle = COOL; // spire tips breathe in a slow round-robin
+      ctx.globalAlpha = 0.55 + 0.3 * Math.sin(time * 1.4); ctx.fillRect(411, 170, 2, 2);
+      ctx.globalAlpha = 0.55 + 0.3 * Math.sin(time * 1.4 + 2.1); ctx.fillRect(379, 186, 2, 2);
+      ctx.globalAlpha = 0.55 + 0.3 * Math.sin(time * 1.4 + 4.2); ctx.fillRect(443, 186, 2, 2);
+      ctx.globalAlpha = 0.28 + 0.18 * Math.sin(time * 1.4 + 1); ctx.fillRect(391, 192, 2, 2);
+      ctx.globalAlpha = 0.28 + 0.18 * Math.sin(time * 1.4 + 3.1); ctx.fillRect(431, 192, 2, 2);
       ctx.globalAlpha = 1;
     }
-    { // US Steel Tower: crown band + UPMC sign + roof beacons
+    { // US Steel Tower: crown band + UPMC sign (pixel glyphs, per-letter neon stutter) + roof beacons
       ctx.fillStyle = '#140b20'; ctx.fillRect(484, 152, 96, 14);
-      ctx.fillStyle = '#f0f2ff'; ctx.globalAlpha = 0.9; ctx.font = 'bold 9px monospace'; ctx.fillText('UPMC', 520, 163); ctx.globalAlpha = 1;
+      ctx.fillStyle = withAlpha('#f0f2ff', 0.09 + 0.03 * Math.sin(time * 0.9)); ctx.fillRect(507, 152, 51, 14); // sign backglow
+      ctx.fillStyle = '#f0f2ff';
+      for (const [gx, gy, gw, gh, L] of UPMC) {
+        ctx.globalAlpha = ((time * 0.6 + L * 2.7) % 13) < 0.4 ? 0.32 : 0.88;
+        ctx.fillRect(gx, gy, gw, gh);
+      }
+      ctx.globalAlpha = 1;
       ctx.fillStyle = withAlpha('#f0f2ff', 0.22); ctx.fillRect(486, 165, 92, 1);
       ctx.fillStyle = '#2b1a3e'; ctx.fillRect(484, 167, 96, 1);
-      const bk = (time * 0.9) % 3 < 0.14;
+      const m3 = (time * 0.9) % 3, bk = m3 < 0.1 || (m3 > 0.22 && m3 < 0.32); // aviation double-flash
       ctx.fillStyle = '#ff5a4a'; ctx.globalAlpha = bk ? 0.95 : 0.3;
       ctx.fillRect(487, 148, 2, 3); ctx.fillRect(575, 148, 2, 3);
       ctx.globalAlpha = 1;
@@ -217,12 +317,12 @@ STAGE_BG.pitt = (function () {
       ctx.fillStyle = BODY_D; ctx.fillRect(626, 234, 28, 16); ctx.fillRect(633, 226, 14, 10);
       ctx.fillStyle = withAlpha(WARM, 0.5); ctx.fillRect(639, 222, 2, 4);
     }
-    { // Gulf Tower: stepped ziggurat + weather beacon
+    { // Gulf Tower: stepped ziggurat + weather beacon (slowly swaps blue=clear / amber=weather)
       ctx.fillStyle = BODY_D;
       ctx.fillRect(672, 208, 32, 10); ctx.fillRect(678, 200, 20, 9); ctx.fillRect(683, 192, 10, 9);
-      const wb = 0.45 + 0.4 * Math.sin(time * 2.1);
-      ctx.fillStyle = withAlpha('#6ab8ff', clamp(wb, 0.1, 0.9)); ctx.fillRect(685, 187, 6, 5);
-      ctx.fillStyle = withAlpha('#bfe2ff', 0.9); ctx.fillRect(687, 188, 2, 2);
+      const wb = 0.45 + 0.4 * Math.sin(time * 2.1), amber = Math.floor(time / 12) % 2 === 1;
+      ctx.fillStyle = withAlpha(amber ? '#ffb14a' : '#6ab8ff', clamp(wb, 0.1, 0.9)); ctx.fillRect(685, 187, 6, 5);
+      ctx.fillStyle = withAlpha(amber ? '#ffe2b8' : '#bfe2ff', 0.9); ctx.fillRect(687, 188, 2, 2);
     }
     { // Koppers: copper chevron roof
       ctx.fillStyle = '#2e4a40'; ctx.beginPath(); ctx.moveTo(714, 258); ctx.lineTo(731, 238); ctx.lineTo(748, 258); ctx.closePath(); ctx.fill();
@@ -238,23 +338,37 @@ STAGE_BG.pitt = (function () {
     ctx.fillStyle = '#1e0c26'; ctx.globalAlpha = 0.5; // tree speckle
     for (let i = 0; i < 20; i++) ctx.fillRect(652 + rnd(i + 20) * 296, ridgeY(652 + rnd(i + 20) * 296) + 4 + rnd(i + 30) * 22, 2, 2);
     ctx.globalAlpha = 1;
-    for (const [hx, hy, cool, ph] of HOUSES) {
-      ctx.globalAlpha = 0.3 + 0.2 * (0.5 + 0.5 * Math.sin(time * 0.9 + ph)); ctx.fillStyle = cool ? COOL : '#ffb86c'; ctx.fillRect(hx, hy, 2, 2);
+    for (let i = 0; i < HOUSES.length; i++) { // porch lights: slow household on/off habits + gentle pulse
+      const hh = HOUSES[i];
+      const cyc = time / (8 + (i % 4)) + hh[3], k = Math.floor(cyc), f = cyc - k;
+      const on = rnd(i * 5.7 + k * 11.3) < 0.72 ? 1 : 0.2, pv = rnd(i * 5.7 + k * 11.3 - 11.3) < 0.72 ? 1 : 0.2;
+      const lit = f < 0.15 ? pv + (on - pv) * (f / 0.15) : on;
+      ctx.globalAlpha = (0.32 + 0.1 * Math.sin(time * 0.9 + hh[3])) * lit;
+      ctx.fillStyle = hh[2] ? COOL : '#ffb86c'; ctx.fillRect(hh[0], hh[1], 2, 2);
     }
     ctx.globalAlpha = 1;
-    { // Duquesne Incline: twin funicular cars
+    { // Duquesne Incline: twin funicular cars, now easing + dwelling at the stations
       ctx.strokeStyle = '#17091f'; ctx.lineWidth = 1; ctx.globalAlpha = 0.8;
       ctx.beginPath(); ctx.moveTo(688, 424); ctx.lineTo(764, 350); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(694, 426); ctx.lineTo(770, 352); ctx.stroke();
       ctx.globalAlpha = 1;
-      const ph = (time / 11) % 2, tt = ph < 1 ? ph : 2 - ph;
-      for (const [ti, ox] of [[tt, 0], [1 - tt, 5]]) {
+      for (let k2 = 0; k2 < 3; k2++) { // track-side lamps
+        const u = 0.42 + k2 * 0.22;
+        ctx.globalAlpha = 0.35 + 0.2 * Math.sin(time * 1.6 + k2 * 2.1); ctx.fillStyle = '#ffb86c';
+        ctx.fillRect(lerp(690, 760, u) + 8, lerp(422, 348, u) - 2, 1, 2);
+      }
+      ctx.globalAlpha = 1;
+      const ph = (time / 13) % 2, tri = ph < 1 ? ph : 2 - ph;
+      let tt = clamp((tri - 0.06) / 0.88, 0, 1); tt = tt * tt * (3 - 2 * tt); // dwell ~0.8s, smooth start/stop
+      for (let c2 = 0; c2 < 2; c2++) {
+        const ti = 0.3 + 0.7 * (c2 ? 1 - tt : tt), ox = c2 ? 5 : 0;
         const cx2 = lerp(690, 760, ti) + ox, cy2 = lerp(422, 348, ti);
+        ctx.fillStyle = withAlpha(WARM, 0.1); ctx.beginPath(); ctx.ellipse(cx2, cy2 - 3, 8, 5, 0, 0, 6.3); ctx.fill(); // cabin glow
         ctx.fillStyle = '#6e2630'; ctx.fillRect(cx2 - 5, cy2 - 5, 10, 6);
         ctx.fillStyle = withAlpha(WARM, 0.75); ctx.fillRect(cx2 - 3, cy2 - 4, 2, 2); ctx.fillRect(cx2 + 1, cy2 - 4, 2, 2);
       }
       ctx.fillStyle = '#1a0c22'; ctx.fillRect(758, 340, 14, 10); // upper station
-      ctx.fillStyle = withAlpha(WARM, 0.7); ctx.fillRect(762, 343, 3, 3);
+      ctx.fillStyle = withAlpha(WARM, 0.55 + 0.25 * Math.sin(time * 1.1)); ctx.fillRect(762, 343, 3, 3);
     }
     // ridge contour shading
     ctx.fillStyle = '#220e2a'; ctx.globalAlpha = 0.5;
@@ -266,10 +380,11 @@ STAGE_BG.pitt = (function () {
       ctx.beginPath(); ctx.moveTo(886, 230); ctx.lineTo(868, 310); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(886, 230); ctx.lineTo(904, 310); ctx.stroke();
       ctx.globalAlpha = 1; ctx.beginPath(); ctx.moveTo(928, 306); ctx.lineTo(928, 242); ctx.stroke();
-      ctx.fillStyle = '#ff5a4a';
-      ctx.globalAlpha = (time * 0.8) % 2 < 0.16 ? 0.95 : 0.25; ctx.fillRect(885, 203, 3, 3);
-      ctx.globalAlpha = 0.3; ctx.fillRect(885, 252, 2, 2);
-      ctx.globalAlpha = (time * 0.8 + 1) % 2 < 0.16 ? 0.9 : 0.25; ctx.fillRect(927, 239, 3, 3);
+      ctx.fillStyle = '#ff5a4a'; // aviation double-flash, offset phases per mast
+      const m4 = (time * 0.8) % 2, m5 = (time * 0.8 + 1.1) % 2;
+      ctx.globalAlpha = m4 < 0.1 || (m4 > 0.24 && m4 < 0.34) ? 0.95 : 0.25; ctx.fillRect(885, 203, 3, 3);
+      ctx.globalAlpha = 0.2 + 0.12 * Math.sin(time * 1.3); ctx.fillRect(885, 252, 2, 2);
+      ctx.globalAlpha = m5 < 0.1 || (m5 > 0.24 && m5 < 0.34) ? 0.9 : 0.25; ctx.fillRect(927, 239, 3, 3);
       ctx.globalAlpha = 1;
     }
 
@@ -279,11 +394,18 @@ STAGE_BG.pitt = (function () {
     ctx.fillStyle = mixc('#8f4152', WATER, 0.6); ctx.fillRect(0, 404, W, 2);
     ctx.fillStyle = mixc('#8f4152', WATER, 0.8); ctx.fillRect(0, 406, W, 2);
     for (let x = 0; x < W; x += 12) { ctx.fillStyle = '#281539'; ctx.fillRect(x + (x / 12 % 2) * 6, 408, 6, 2); }
-    for (const [sx, sy, sw, ph, cc] of SHIM) {
+    for (const [sx, sy, sw, ph, cc] of SHIM) { // sparkle dashes now drift downstream (left) and bob
+      const sxx = ((sx - time * (3.5 + cc * 6)) % 650 + 650) % 650 - 8;
       ctx.globalAlpha = 0.06 + 0.09 * (0.5 + 0.5 * Math.sin(time * 1.3 + ph));
-      ctx.fillStyle = cc < 0.5 ? '#c76a7a' : (cc < 0.8 ? '#b894c8' : '#d8a060'); ctx.fillRect(sx + Math.sin(time * 0.8 + ph) * 4, sy, sw, 2);
+      ctx.fillStyle = cc < 0.5 ? '#c76a7a' : (cc < 0.8 ? '#b894c8' : '#d8a060'); ctx.fillRect(sxx + Math.sin(time * 0.8 + ph) * 3, sy, sw, 2);
     }
     ctx.globalAlpha = 1;
+    for (let i = 0; i < 3; i++) { // broad current sheets sliding downstream, barely-there sheen
+      const cs = ((900 - (time * (5 + i * 3) + i * 320)) % (W + 260) + (W + 260)) % (W + 260) - 130;
+      ctx.fillStyle = withAlpha('#b894c8', 0.035);
+      ctx.fillRect(cs - 110, 414 + i * 16, 220, 2);
+      ctx.fillRect(cs - 70, 417 + i * 16, 140, 1);
+    }
     for (const [rx, rw, rc, rs, rp] of REFL) reflect(ctx, time, rx, rw, rc, rs, rp);
 
     // ---- the Point: land spit + fountain (far left) ----
@@ -299,6 +421,11 @@ STAGE_BG.pitt = (function () {
         ctx.fillRect(52 + s * (2 + pt * 6) - 1, 404 - fh + 2 + pt * pt * (fh - 2), 2, 2);
       }
       ctx.fillStyle = withAlpha('#cfe2ff', 0.2); ctx.fillRect(45, 403, 14, 2);
+      for (let k2 = 0; k2 < 2; k2++) { // splash ripples spreading from the plume
+        const rp = (time * 0.7 + k2 * 0.5) % 1;
+        ctx.strokeStyle = withAlpha('#cfe2ff', 0.16 * (1 - rp)); ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.ellipse(52, 407, 2 + rp * 9, 1 + rp * 2, 0, 0, 6.3); ctx.stroke();
+      }
     }
 
     // ---- riverboat (slow, drifts left; behind the bridge) ----
@@ -325,6 +452,26 @@ STAGE_BG.pitt = (function () {
         }
         ctx.globalAlpha = ba;
         reflect(ctx, time, bx, 4, '#e8b86a', 0.25 * ba, 1.7);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    // ---- towboat pushing a coal barge upriver (slow, opposite direction, nearer lane) ----
+    {
+      const bx2 = ((time * 8 + 540) % 1500) - 120;
+      if (bx2 > -80 && bx2 < W + 80) {
+        const vis = clamp(Math.min(bx2 + 80, W + 80 - bx2) / 50, 0, 1);
+        ctx.globalAlpha = vis * 0.9;
+        ctx.fillStyle = '#20112c'; ctx.fillRect(bx2 - 40, 446, 72, 7); // barge hull
+        ctx.fillStyle = '#2c1a3a'; // coal mounds
+        ctx.fillRect(bx2 - 34, 443, 14, 4); ctx.fillRect(bx2 - 12, 443, 14, 4); ctx.fillRect(bx2 + 10, 443, 14, 4);
+        ctx.fillStyle = '#31203f'; ctx.fillRect(bx2 - 52, 441, 12, 12); // towboat cab at the stern
+        ctx.globalAlpha = vis * 0.7; ctx.fillStyle = WARM; ctx.fillRect(bx2 - 49, 443, 3, 2); // cab window
+        ctx.globalAlpha = vis * 0.7; ctx.fillStyle = '#eef4ff'; ctx.fillRect(bx2 - 48, 438, 1, 2); // mast light
+        ctx.globalAlpha = vis * ((time * 1.1) % 1 < 0.5 ? 0.75 : 0.35); // bow nav light blinks
+        ctx.fillStyle = '#58e07a'; ctx.fillRect(bx2 + 30, 444, 2, 2);
+        ctx.globalAlpha = vis * 0.12; ctx.fillRect(bx2 + 29, 448, 3, 4); // light smear on the water
+        ctx.globalAlpha = vis * 0.1; ctx.fillStyle = '#eef4ff'; ctx.fillRect(bx2 - 60, 452, 10, 1); // wake
         ctx.globalAlpha = 1;
       }
     }
@@ -357,16 +504,24 @@ STAGE_BG.pitt = (function () {
     ctx.fillStyle = '#9a7330'; ctx.fillRect(0, 430, W, 3);
     ctx.fillStyle = '#5e4420'; ctx.fillRect(0, 433, W, 4);
     ctx.fillStyle = withAlpha('#120a18', 0.6); ctx.fillRect(0, 437, W, 2);
-    for (const lx of [84, 210, 330, 448, 566, 702, 828]) { // deck lamps
-      ctx.fillStyle = withAlpha(WARM, 0.2); ctx.fillRect(lx - 2, 427, 6, 3);
-      ctx.fillStyle = withAlpha(WARM, 0.9); ctx.fillRect(lx, 427, 2, 2);
+    for (const lx of [84, 210, 330, 448, 566, 702, 828]) { // deck lamps; the 566 one has a loose ballast
+      const buzz = lx === 566 && (time * 13) % 1 < 0.12 && Math.floor(time / 3) % 3 === 1 ? 0.3 : 1;
+      ctx.fillStyle = withAlpha(WARM, 0.2 * buzz); ctx.fillRect(lx - 2, 427, 6, 3);
+      ctx.fillStyle = withAlpha(WARM, 0.9 * buzz); ctx.fillRect(lx, 427, 2, 2);
     }
-    for (let i = 0; i < 5; i++) { // traffic: white east, red west
-      const ex = ((time * 36 + i * 212) % (W + 80)) - 40, wx2 = W + 40 - ((time * 27 + i * 176) % (W + 80));
-      ctx.globalAlpha = 0.3; ctx.fillStyle = '#fff0c8'; ctx.fillRect(ex - 6, 430.5, 6, 1.5);
-      ctx.globalAlpha = 0.85; ctx.fillRect(ex, 430, 3, 2);
+    for (let i = 0; i < 5; i++) { // traffic: paired lights, per-car hashed speeds; one bus, one truck
+      const h1 = ((i * 2654435761) >>> 0) % 97 / 97, h2 = ((i * 40503 + 7) >>> 0) % 89 / 89;
+      const ex = ((time * (30 + h1 * 16) + i * 212) % (W + 80)) - 40;
+      const wx2 = W + 40 - ((time * (21 + h2 * 13) + i * 176) % (W + 80));
+      ctx.globalAlpha = 0.3; ctx.fillStyle = '#fff0c8'; ctx.fillRect(ex - (i === 2 ? 8 : 6), 430.5, i === 2 ? 8 : 6, 1.5);
+      ctx.globalAlpha = 0.85; ctx.fillRect(ex, 430, 1, 2); ctx.fillRect(ex + 2, 430, 1, 2); // headlight pair
+      if (i === 2) { // eastbound bus: lit window strip above the beam
+        ctx.globalAlpha = 0.3; ctx.fillStyle = '#ffd866';
+        ctx.fillRect(ex - 8, 428.5, 2, 1.5); ctx.fillRect(ex - 5, 428.5, 2, 1.5); ctx.fillRect(ex - 2, 428.5, 2, 1.5);
+      }
       ctx.globalAlpha = 0.25; ctx.fillStyle = '#ff6a5a'; ctx.fillRect(wx2 + 3, 433, 5, 1.5);
-      ctx.globalAlpha = 0.7; ctx.fillRect(wx2, 432.5, 3, 2);
+      ctx.globalAlpha = 0.7; ctx.fillRect(wx2, 432.5, 1, 2); ctx.fillRect(wx2 + 2, 432.5, 1, 2); // taillight pair
+      if (i === 4) { ctx.globalAlpha = 0.5; ctx.fillStyle = '#ffb86c'; ctx.fillRect(wx2 + 1, 431.5, 1, 1); } // truck cab marker
     }
     ctx.globalAlpha = 1;
 

@@ -29,10 +29,23 @@
     ctx.fillStyle = withAlpha('#ffc24d', 0.05); ctx.fillRect(348, 88, 150, 90); ctx.fillStyle = withAlpha('#4fd8ec', 0.05); ctx.fillRect(470, 88, 146, 90); // halo
     ctx.fillStyle = withAlpha('#ffc24d', 0.5); ctx.fillRect(366, 97, 228, 2); ctx.fillStyle = withAlpha('#4fd8ec', 0.5); ctx.fillRect(366, 164, 228, 2); // tubes
     ctx.fillStyle = withAlpha('#ffc24d', 0.12); ctx.fillRect(366, 94, 228, 7); ctx.fillStyle = withAlpha('#4fd8ec', 0.12); ctx.fillRect(366, 161, 228, 7);
+    const chase = Math.floor(t * 9);                                // marquee chase bulbs round the plate
+    for (let i = 0; i < 15; i++) {
+      const hotT = ((i - chase) % 15 + 15) % 15, hotB = ((i + chase) % 15 + 15) % 15;
+      ctx.fillStyle = withAlpha('#ffc24d', hotT < 2 ? 0.8 : hotT < 4 ? 0.28 : 0.07);
+      ctx.fillRect(368 + i * 16, 89, 3, 3);
+      ctx.fillStyle = withAlpha('#4fd8ec', hotB < 2 ? 0.8 : hotB < 4 ? 0.28 : 0.07);
+      ctx.fillRect(368 + i * 16, 172, 3, 3);
+    }
     const word = [['L', '#ffc24d'], ['e', '#ffc24d'], ['C', '#4fd8ec'], ['A', '#4fd8ec'], ['R', '#4fd8ec']];
-    const flick = rnd(Math.floor(t * 9) + 7) < 0.12;
+    const win = Math.floor(t / 2.6), wt = t - win * 2.6;            // scheduled letter flicker
+    const sick = ((win * 2654435761) >>> 0) % 5;
+    const buzzing = wt < 0.5 && ((win * 40503) >>> 0) % 3 !== 0;
     for (let i = 0; i < 5; i++) {
-      const a = (i === 3 && flick) ? 0.45 : 0.95 + 0.05 * Math.sin(t * 3 + i);
+      const sweep = Math.max(0, Math.sin(t * 1.6 - i * 0.85));      // shimmer wave travels L to R
+      let a = 0.76 + 0.06 * Math.sin(t * 3 + i) + 0.18 * sweep * sweep;
+      if (i === sick && buzzing) a = 0.25 + 0.55 * (Math.sin(t * 52 + i * 9) > -0.2 ? 1 : 0.15);
+      if (a > 1) a = 1;
       glyph(ctx, word[i][0], 381 + i * 42, 104, 6, word[i][1], a);
       const g = F[word[i][0]];                                        // hot neon cores
       ctx.fillStyle = withAlpha(shade(word[i][1], 0.55), a * 0.9);
@@ -62,6 +75,41 @@
     ctx.fillRect(x + 9, y + 13 - lift, 6, 3); ctx.fillRect(x + 13, y + 10 - lift, 4, 4);
   }
 
+  function walker(ctx, t) {                 // worker strolling the mezzanine, seen through the glass
+    const span = 2000, d = (t * 58) % span, trip = Math.floor((t * 58) / span);
+    const dir = ((trip * 2654435761) >>> 0) % 2 ? 1 : -1;
+    const x = dir > 0 ? d - 60 : W + 60 - d;
+    if (x < -12 || x > W + 12 || (x > 770 && x < 958)) return;        // off screen / behind blinds
+    const step = t * 6.4, bob = Math.abs(Math.sin(step)) * 1.6, y = 207 - bob;
+    ctx.fillStyle = '#0d0b16';
+    ctx.fillRect(x - 3, y, 7, 7);                                     // head
+    ctx.fillRect(x - 5, y + 7, 11, 13);                               // torso
+    ctx.fillRect(x + dir * 5 - 1, y + 9, 3, 9);                       // arm
+    const kck = Math.sin(step) * 4;
+    ctx.fillRect(x - 3 + kck, y + 20, 3, 238 - (y + 20));             // striding legs
+    ctx.fillRect(x + 1 - kck, y + 20, 3, 238 - (y + 20));
+    ctx.fillStyle = withAlpha('#55d8ea', 0.4); ctx.fillRect(x + dir * 6, y + 11, 4, 3); // phone glow
+  }
+  function benchArm(ctx, x, y, t) {         // tabletop robot arm: pick right, place left, return
+    const P2 = Math.PI * 2, p = (t % 8) / 8;
+    const sw = Math.max(-1, Math.min(1, Math.cos(p * P2) * 1.5));     // swing with dwell at both ends
+    const dip = Math.max(0, Math.cos(p * 2 * P2)) * 0.55;             // bows when over a tray
+    const carry = p > 0.07 && p < 0.52;
+    ctx.fillStyle = '#0d0b16';
+    ctx.fillRect(x - 26, y, 52, 6);                                   // bench
+    ctx.fillStyle = '#211d3a';
+    ctx.fillRect(x - 22, y - 4, 9, 4); ctx.fillRect(x + 13, y - 4, 9, 4); // part trays
+    ctx.save(); ctx.translate(x, y - 2);
+    ctx.fillStyle = '#16122b'; ctx.fillRect(-6, -4, 12, 6);           // base
+    ctx.rotate(sw * 0.55);
+    ctx.fillStyle = '#2a2447'; ctx.fillRect(-2, -18, 4, 16);          // lower segment
+    ctx.translate(0, -17); ctx.rotate(sw * 0.35 + dip);
+    ctx.fillRect(-1.5, -12, 3, 13);                                   // upper segment
+    ctx.fillStyle = '#1c1735'; ctx.fillRect(-4.5, -15, 3, 5); ctx.fillRect(1.5, -15, 3, 5); // gripper
+    if (carry) { ctx.fillStyle = '#3a3360'; ctx.fillRect(-3, -17, 6, 5); }                  // carried part
+    ctx.fillStyle = withAlpha('#35e8a0', 0.5 + 0.3 * Math.sin(t * 4)); ctx.fillRect(-1, -8, 2, 2); // status LED
+    ctx.restore();
+  }
   function offices(ctx, t) {
     ctx.fillStyle = '#191627'; ctx.fillRect(0, 150, W, 102);              // band wall
     const kinds = ['control', 'warm', 'atrium', 'cool', 'blind'];
@@ -84,11 +132,18 @@
         ctx.fillStyle = '#0d0b16';
         for (let i = 0; i < 3; i++) ctx.fillRect(gx + 118, 170 + i * 20, 32, 14);    // shelves
         sitter(ctx, gx + 30, 192, t + 3);
+        benchArm(ctx, gx + 92, 232, t);
       } else if (k === 'atrium') {
         ctx.fillStyle = '#0d0b18'; ctx.fillRect(gx, 158, 160, 80);
         ctx.fillStyle = '#1d1936'; ctx.fillRect(gx + 58, 192, 44, 46);                  // elevator frame
-        ctx.fillStyle = withAlpha('#ffc24d', 0.3); ctx.fillRect(gx + 76, 196, 8, 42);   // lit gap
-        ctx.fillStyle = '#16122a'; ctx.fillRect(gx + 62, 196, 14, 42); ctx.fillRect(gx + 84, 196, 14, 42);
+        const ep = (t % 9) / 9;                                                          // door open/close cycle
+        const od = Math.min(1, Math.max(0, (ep - 0.3) * 8)) * Math.min(1, Math.max(0, (0.8 - ep) * 8));
+        const dd = od * 9;
+        ctx.fillStyle = withAlpha('#ffc24d', 0.3); ctx.fillRect(gx + 76 - dd, 196, 8 + dd * 2, 42); // lit cab
+        if (od > 0.55 && ((Math.floor(t / 9) * 2654435761) >>> 0) % 3) {                 // rider silhouette
+          ctx.fillStyle = '#0d0b16'; ctx.fillRect(gx + 76, 205, 8, 33); ctx.fillRect(gx + 77, 198, 6, 7);
+        }
+        ctx.fillStyle = '#16122a'; ctx.fillRect(gx + 62, 196, 14 - dd, 42); ctx.fillRect(gx + 84 + dd, 196, 14 - dd, 42);
         ctx.fillStyle = withAlpha('#ffc24d', 0.06); ctx.fillRect(gx + 58, 192, 44, 46); // spill
         const fl = Math.floor(t * 0.7) % 2;
         ctx.fillStyle = withAlpha('#ffb547', fl ? 0.7 : 0.15); ctx.fillRect(gx + 70, 184, 4, 4);
@@ -104,14 +159,22 @@
         stander(ctx, gx + 34, 192, t);
       } else {
         ctx.fillStyle = '#131021'; ctx.fillRect(gx, 158, 160, 80);
+        const tv = ((Math.floor(t * 2.7) * 2654435761) >>> 0) % 5;                      // screen light wanders
+        ctx.fillStyle = withAlpha('#9fd8ec', 0.04 + 0.025 * tv); ctx.fillRect(gx + 28, 162, 104, 74);
         ctx.fillStyle = '#1c1830'; for (let i = 0; i < 6; i++) ctx.fillRect(gx + 4, 162 + i * 12, 152, 5);
-        ctx.fillStyle = withAlpha('#ffb547', 0.2); ctx.fillRect(gx + 4, 234, 152, 2);   // light under blinds
+        ctx.fillStyle = withAlpha('#ffb547', 0.16 + 0.07 * Math.sin(t * 0.9)); ctx.fillRect(gx + 4, 234, 152, 2); // light under blinds
       }
+    }
+    walker(ctx, t);                                                   // passer-by strolls behind the glass
+    for (let b = 0; b < 5; b++) {                                     // glass pass drawn over the walker
+      const gx = b * 192 + 16;
+      if (b) { ctx.fillStyle = '#191627'; ctx.fillRect(gx - 32, 158, 32, 80); }         // wall piers
       ctx.fillStyle = withAlpha('#cfe4ff', 0.08); ctx.fillRect(gx, 158, 160, 3);        // glass sheen
       ctx.strokeStyle = withAlpha('#cfe4ff', 0.04); ctx.lineWidth = 7;
       ctx.beginPath(); ctx.moveTo(gx + 24 + b * 9, 238); ctx.lineTo(gx + 74 + b * 9, 158); ctx.stroke();
       ctx.fillStyle = '#0e0c18'; ctx.fillRect(gx + 78, 158, 3, 80); ctx.fillRect(gx, 196, 160, 2); // mullions
     }
+    ctx.fillStyle = '#191627'; ctx.fillRect(0, 158, 16, 80); ctx.fillRect(944, 158, 16, 80); // edge piers
     // sill + LED ticker + concealed strip
     ctx.fillStyle = '#231f38'; ctx.fillRect(0, 238, W, 8);
     ctx.fillStyle = '#322c4e'; ctx.fillRect(0, 238, W, 2);
@@ -170,15 +233,26 @@
     ctx.strokeStyle = '#2b2546'; ctx.lineWidth = 2; ctx.strokeRect(25, 307, 66, 162);
     for (let r = 0; r < 12; r++) {
       ctx.fillStyle = r % 2 ? '#1d1934' : '#1f1b38'; ctx.fillRect(30, 314 + r * 12.5, 56, 9);
-      for (let c = 0; c < 3; c++) { ctx.fillStyle = Math.floor(t * 7 + r * 1.3) % 5 === c ? ['#35e8a0', '#3fd2ff', '#ffb547'][c] : '#121a2a'; ctx.fillRect(34 + c * 6, 317 + r * 12.5, 3, 3); }
+      const pk = ((r * 2654435761) >>> 0) % 4;                        // LED pattern differs per row
+      for (let c = 0; c < 3; c++) {
+        let on;
+        if (pk === 0) on = Math.floor(t * 6 + r) % 3 === c;                                        // chase
+        else if (pk === 1) on = (Math.floor(t * 2.5 + r * 0.7) + c) % 2 === 0;                     // alternate
+        else if (pk === 2) on = (((r * 97 + c * 131 + Math.floor(t * 8)) * 2654435761) >>> 0) % 7 < 2; // bursty
+        else on = c < 2 || Math.floor(t * 1.3 + r) % 4 === 0;                                      // steady+warn
+        ctx.fillStyle = on ? ['#35e8a0', '#3fd2ff', '#ffb547'][c] : '#121a2a';
+        ctx.fillRect(34 + c * 6, 317 + r * 12.5, 3, 3);
+      }
       ctx.fillStyle = '#332d52'; ctx.fillRect(64, 318 + r * 12.5, 18, 2);
+      ctx.fillStyle = withAlpha('#3fd2ff', 0.3);                      // I/O blip sliding along the slot
+      ctx.fillRect(66 + ((t * (14 + (r % 3) * 9) + r * 37) % 14), 318 + r * 12.5, 3, 2);
     }
     ctx.strokeStyle = withAlpha('#cfe4ff', 0.05); ctx.lineWidth = 6;
     ctx.beginPath(); ctx.moveTo(34, 460); ctx.lineTo(80, 320); ctx.stroke();        // glass door glint
     ctx.fillStyle = '#221d38'; ctx.fillRect(50, 298, 16, 8);
     ctx.fillStyle = withAlpha('#ffb547', 0.35 + 0.3 * Math.sin(t * 4)); ctx.fillRect(55, 300, 5, 4);
     ctx.strokeStyle = withAlpha('#3fd2ff', 0.22); ctx.lineWidth = 2;                // conduit to ceiling
-    ctx.beginPath(); ctx.moveTo(58, 298); ctx.quadraticCurveTo(118, 210, 125, 44); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(58, 298); ctx.quadraticCurveTo(118 + Math.sin(t * 0.8) * 5, 210, 125, 44); ctx.stroke();
   }
   function humanoidDock(ctx, t) {
     ctx.fillStyle = '#1a1630'; ctx.fillRect(876, 322, 68, 148);
@@ -231,11 +305,27 @@
       const [mx, my, mw, mh] = mons[m];
       ctx.fillStyle = '#0e0c18'; ctx.fillRect(mx - 2, my - 2, mw + 4, mh + 4);
       ctx.fillStyle = '#12303e'; ctx.fillRect(mx, my, mw, mh);
-      ctx.strokeStyle = withAlpha('#4ec8dc', 0.5); ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      for (let px = 0; px <= mw; px += 3) {                                             // live plot
-        const py = my + mh / 2 + Math.sin((px + t * 40 + m * 30) * 0.28) * mh * 0.26; px === 0 ? ctx.moveTo(mx + px, py) : ctx.lineTo(mx + px, py); }
-      ctx.stroke();
+      const mode = Math.floor(t / 5 + m) % 3;                                           // screens cycle content
+      if (mode === 0) {
+        ctx.strokeStyle = withAlpha('#4ec8dc', 0.5); ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        for (let px = 0; px <= mw; px += 3) {                                           // live plot
+          const py = my + mh / 2 + Math.sin((px + t * 40 + m * 30) * 0.28) * mh * 0.26; px === 0 ? ctx.moveTo(mx + px, py) : ctx.lineTo(mx + px, py); }
+        ctx.stroke();
+      } else if (mode === 1) {                                                          // terminal types lines
+        const ln = Math.floor((t % 5) * 1.6);
+        for (let i = 0; i < 4; i++) {
+          ctx.fillStyle = withAlpha('#56e0a8', i <= ln ? 0.5 : 0.14);
+          ctx.fillRect(mx + 2, my + 3 + i * 4, 4 + (((i * 73 + m * 7) * 2654435761) >>> 0) % (mw - 10), 1.5);
+        }
+        if (Math.floor(t * 2.4) % 2) { ctx.fillStyle = withAlpha('#56e0a8', 0.85); ctx.fillRect(mx + 3, my + mh - 5, 3, 3); } // blinking cursor
+      } else {                                                                          // training bars breathe
+        for (let i = 0; i < 5; i++) {
+          const bh = (3 + (((i * 1911520717) >>> 0) % 7)) * (0.6 + 0.4 * Math.sin(t * 1.2 + i * 1.8));
+          ctx.fillStyle = withAlpha(i === 4 ? '#ffb547' : '#4ec8dc', 0.5);
+          ctx.fillRect(mx + 2 + i * (mw - 4) / 5, my + mh - 2 - bh, (mw - 4) / 5 - 2, bh);
+        }
+      }
       ctx.fillStyle = withAlpha('#9fe8f4', 0.12); ctx.fillRect(mx + ((t * 26 + m * 13) % mw), my, 2, mh);
       ctx.fillStyle = '#0e0c18'; ctx.fillRect(mx + mw / 2 - 2, my + mh + 2, 4, 4);
     }
@@ -252,6 +342,10 @@
     ctx.fillStyle = '#0f0d18'; for (let x = 120; x < W; x += 120) ctx.fillRect(x, 0, 1, 46);
     ctx.fillStyle = '#1a1730'; ctx.fillRect(30, 6, 250, 18); ctx.fillRect(258, 24, 8, 22); // duct
     ctx.fillStyle = '#231f3a'; for (let x = 50; x < 280; x += 40) ctx.fillRect(x, 6, 2, 18);
+    ctx.fillStyle = '#0f0d18'; ctx.beginPath(); ctx.arc(230, 15, 7, 0, Math.PI * 2); ctx.fill(); // duct fan
+    ctx.fillStyle = '#2e2950';
+    for (let i = 0; i < 3; i++) { ctx.save(); ctx.translate(230, 15); ctx.rotate(t * 2.3 + i * 2.094); ctx.fillRect(-1, -6, 2, 6); ctx.restore(); }
+    ctx.fillStyle = '#38325a'; ctx.fillRect(229, 14, 2, 2);
     ctx.fillStyle = '#241f3b'; ctx.fillRect(300, 20, 640, 4);                     // cable tray
     ctx.fillStyle = '#1c1832'; for (let x = 320; x < 940; x += 80) ctx.fillRect(x, 12, 2, 8);
     ctx.fillStyle = withAlpha('#3fd2ff', 0.25); ctx.fillRect(300, 25, 640, 1);
@@ -268,7 +362,7 @@
     for (let k = 0; k < 7; k++) {
       const wx = 22 + k * 134;
       ctx.fillStyle = '#10101f'; ctx.fillRect(wx, 56, 86, 36);
-      for (let s = 0; s < 3; s++) { ctx.fillStyle = withAlpha('#dce8ff', 0.3 + 0.3 * Math.sin(t * 1.4 + s * 2 + k)); ctx.fillRect(wx + 10 + ((s * 29 + k * 17) % 66), 60 + (s * 13 + k * 7) % 24, 2, 2); }
+      for (let s = 0; s < 3; s++) { ctx.fillStyle = withAlpha('#dce8ff', 0.3 + 0.3 * Math.sin(t * 1.4 + s * 2 + k)); ctx.fillRect(wx + 10 + ((s * 29 + k * 17 + t * 1.6) % 66), 60 + (s * 13 + k * 7) % 24, 2, 2); }
       if (k === 1) { // crescent moon
         ctx.fillStyle = '#cfcfe2'; ctx.beginPath(); ctx.arc(wx + 60, 70, 7, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#10101f'; ctx.beginPath(); ctx.arc(wx + 63, 68, 6, 0, Math.PI * 2); ctx.fill();
@@ -280,13 +374,24 @@
       ctx.strokeStyle = '#262246'; ctx.lineWidth = 2; ctx.strokeRect(wx, 56, 86, 36);
       ctx.fillStyle = '#262246'; ctx.fillRect(wx + 42, 56, 2, 36);
     }
+    const sh = Math.floor(t / 7), shT = t - sh * 7;                               // occasional shooting star
+    if (shT < 0.55 && ((sh * 2246822519) >>> 0) % 3 !== 1) {
+      const wk = ((sh * 2654435761) >>> 0) % 7, swx = 22 + wk * 134;
+      const p = shT / 0.55, sx = swx + 8 + p * 70, sy = 59 + ((sh * 73) % 14) + p * 15;
+      for (let q = 0; q < 4; q++) {
+        if (sx - q * 4 < swx + 2) break;
+        ctx.fillStyle = withAlpha('#dce8ff', (0.85 - q * 0.2) * (1 - p * 0.55));
+        ctx.fillRect(sx - q * 4, sy - q, q ? 2 : 3, q ? 1 : 2);
+      }
+    }
     ctx.fillStyle = '#17142a'; ctx.fillRect(0, 118, W, 2);                        // conduit
     ctx.fillStyle = '#262242'; ctx.fillRect(140, 114, 8, 10); ctx.fillRect(700, 114, 8, 10);
     ctx.save(); ctx.font = '10px monospace'; ctx.fillStyle = withAlpha('#8f8ab0', 0.25);
     ctx.fillText('NSH · A-LEVEL', 60, 140); ctx.restore();
   }
   function lamp(ctx, x, t) {
-    const br = 0.9 + 0.1 * Math.sin(t * 1.7 + x);
+    let br = 0.9 + 0.1 * Math.sin(t * 1.7 + x);
+    if ((((Math.floor(t * 1.3) ^ x) * 2654435761) >>> 0) % 19 === 0) br *= 0.55 + 0.4 * Math.sin(t * 43 + x); // ballast buzz
     ctx.fillStyle = '#1c1832'; ctx.fillRect(x - 1, 88, 2, 18);
     ctx.fillStyle = '#2e2950'; ctx.fillRect(x - 9, 106, 18, 4);
     ctx.fillStyle = '#403a66'; ctx.beginPath(); ctx.moveTo(x - 9, 110); ctx.lineTo(x + 9, 110); ctx.lineTo(x + 13, 118); ctx.lineTo(x - 13, 118); ctx.closePath(); ctx.fill();
@@ -296,9 +401,19 @@
     ctx.fillStyle = withAlpha('#ffc24d', 0.022 * br);
     ctx.beginPath(); ctx.moveTo(x - 6, 120); ctx.lineTo(x - 20, GROUND_Y); ctx.lineTo(x + 20, GROUND_Y); ctx.lineTo(x + 6, 120); ctx.closePath(); ctx.fill();
   }
+  function moths(ctx, t) {                  // moths flutter in the lamp halos
+    for (let i = 0; i < 3; i++) {
+      const lx = i === 0 ? 288 : i === 1 ? 672 : 96, ph = i * 2.1;
+      const mx = lx + Math.sin(t * 1.4 + ph) * 11 + Math.sin(t * 6.3 + ph * 3) * 3;
+      const my = 127 + Math.sin(t * 2.3 + ph) * 6 + Math.cos(t * 5.2 + ph) * 2;
+      const w = Math.floor(t * 16 + i) % 2;
+      ctx.fillStyle = withAlpha('#e8dcc0', 0.38 + 0.18 * w);
+      ctx.fillRect(mx - 1 - w, my, 2, 2); ctx.fillRect(mx + 1 + w, my, 2, 2);
+    }
+  }
   function mocap(ctx, x, dir, t, ph) {
     ctx.fillStyle = '#1c1832'; ctx.fillRect(x - 1, 60, 2, 8);
-    ctx.save(); ctx.translate(x, 70); ctx.rotate(0.45 * dir);
+    ctx.save(); ctx.translate(x, 70); ctx.rotate(0.45 * dir + Math.sin(t * 0.5 + ph * 2.6) * 0.12);
     ctx.fillStyle = '#211d38'; ctx.fillRect(-7, -4, 14, 9);
     ctx.fillStyle = withAlpha('#4fd8ec', 0.5); ctx.fillRect(dir > 0 ? 4 : -6, -1, 2, 3);
     ctx.fillStyle = withAlpha('#ff5a5a', Math.floor(t * 2 + ph) % 2 ? 0.8 : 0.1); ctx.fillRect(-2, -3, 2, 2);
@@ -346,7 +461,7 @@
     ctx.fillStyle = '#2f2a49'; ctx.fillRect(0, 402, W, 3);                 // wall cable tray
     ctx.fillStyle = '#272243'; for (let x = 32; x < W; x += 64) ctx.fillRect(x, 400, 2, 7);
     ctx.strokeStyle = withAlpha('#4fd8ec', 0.14); ctx.lineWidth = 2;       // drooping patch cables
-    for (const [ca, cb] of [[352, 414], [590, 652]]) { ctx.beginPath(); ctx.moveTo(ca, 405); ctx.quadraticCurveTo((ca + cb) / 2, 418, cb, 405); ctx.stroke(); }
+    for (const [ca, cb] of [[352, 414], [590, 652]]) { ctx.beginPath(); ctx.moveTo(ca, 405); ctx.quadraticCurveTo((ca + cb) / 2, 418 + Math.sin(time * 1.1 + ca * 0.05) * 1.5, cb, 405); ctx.stroke(); }
     ctx.fillStyle = '#2a2644'; ctx.fillRect(0, 426, W, 2);                 // wainscot
     ctx.fillStyle = '#18152a'; ctx.fillRect(0, 454, W, 16);                // baseboard
     ctx.fillStyle = '#231f38'; ctx.fillRect(0, 454, W, 2);
@@ -377,6 +492,7 @@
     // lights, cams, dust, drone, sign
     mocap(ctx, 40, 1, time, 0); mocap(ctx, 920, -1, time, 1);
     for (const lx of [96, 288, 672, 864]) lamp(ctx, lx, time);
+    moths(ctx, time);
     for (let i = 0; i < 12; i++) {
       const mx = (rnd(i) * W + time * (3 + rnd(i * 7) * 4)) % W, my = 96 + ((rnd(i + 40) * 140 + time * 6 * (0.5 + rnd(i + 3))) % 140);
       ctx.fillStyle = withAlpha('#ffd8a0', 0.1 * (0.6 + 0.4 * Math.sin(time * 2 + i))); ctx.fillRect(mx, my, 2, 2);
