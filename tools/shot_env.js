@@ -175,7 +175,15 @@
         }
         const aa = a2 * ga;
         if (aa <= 0.002) continue;
-        const di = (py * SW + px) * 4, inv = 1 - aa;
+        const di = (py * SW + px) * 4;
+        if (this.globalCompositeOperation === 'lighter') { // additive (hit white-flash)
+          dbuf[di] = Math.min(1, r * ga + dbuf[di]);
+          dbuf[di + 1] = Math.min(1, g2 * ga + dbuf[di + 1]);
+          dbuf[di + 2] = Math.min(1, b2 * ga + dbuf[di + 2]);
+          dbuf[di + 3] = Math.min(1, aa + dbuf[di + 3]);
+          continue;
+        }
+        const inv = 1 - aa;
         // src premultiplied: r already includes alpha
         dbuf[di] = r * ga + dbuf[di] * inv;
         dbuf[di + 1] = g2 * ga + dbuf[di + 1] * inv;

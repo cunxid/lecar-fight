@@ -11,13 +11,14 @@ function SoftCtx(w, h, ss) {
   this.m = [1, 0, 0, 1, 0, 0];
   this.fillStyle = '#000';
   this.globalAlpha = 1;
+  this.globalCompositeOperation = 'source-over';
   this.imageSmoothingEnabled = true;
   this._subpaths = [];
   this._cur = null;
 }
 SoftCtx.prototype = {
-  save() { this.stack.push({ m: this.m.slice(), fs: this.fillStyle, ga: this.globalAlpha }); },
-  restore() { const s = this.stack.pop(); if (s) { this.m = s.m; this.fillStyle = s.fs; this.globalAlpha = s.ga; } },
+  save() { this.stack.push({ m: this.m.slice(), fs: this.fillStyle, ga: this.globalAlpha, gco: this.globalCompositeOperation }); },
+  restore() { const s = this.stack.pop(); if (s) { this.m = s.m; this.fillStyle = s.fs; this.globalAlpha = s.ga; this.globalCompositeOperation = s.gco; } },
   translate(x, y) { const m = this.m; this.m = [m[0], m[1], m[2], m[3], m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]]; },
   scale(x, y) { const m = this.m; this.m = [m[0] * x, m[1] * x, m[2] * y, m[3] * y, m[4], m[5]]; },
   rotate(a) { const c = Math.cos(a), s = Math.sin(a), m = this.m; this.m = [m[0] * c + m[2] * s, m[1] * c + m[3] * s, -m[0] * s + m[2] * c, -m[1] * s + m[3] * c, m[4], m[5]]; },

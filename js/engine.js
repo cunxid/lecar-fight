@@ -483,20 +483,27 @@ class Game {
     if (o.ky && o.ky < 0) target.onGround = false;
     target.stun = Math.max(target.stun, o.hitstun || 0.2);
     target.state = 'hit'; // white-flash + vibration below replace the old red tint overlay
-    // ---- Smash-style impact presentation (visual only, driven by sim events) ----
+    // ---- Smash-style impact presentation (driven by sim events) ----
+    // Chip-damage ticks (aoe fields, beams) fire several times a second — they must
+    // NOT freeze the sim or shake the camera, or DoT skills stall the whole match.
+    const chip = o.kind === 'aoe' || o.kind === 'beam';
     const power = Math.min(1, dmg / 16);
-    const lag = Math.min(0.17, 0.05 + dmg * 0.0062);     // hitlag scales with damage
-    this.hitstop(lag);
-    this.shake(Math.min(15, 2.5 + dmg * 0.6));
-    target._vibT = lag;                                   // victim vibrates through hitlag
-    target._flashT = 0.13;                                // white flash frames
     const ix = target.x, iy = target.y - target.h * 0.62;
-    const dir = Math.atan2((o.ky || -60) / weight, ((o.kx || 0) / weight) || (0.001 * (src ? src.facing || 1 : 1)));
-    this.impactFx(ix, iy, dir, power, o.kind === 'melee' ? '#ffd866' : '#ff9e64');
-    this.sparks(ix, iy, 4 + Math.round(power * 10), '#ffd866');
-    if (dmg >= 11 && this.phase === 'fight') this.zoomPunch = { x: ix, y: iy, t: 0.18, max: 0.18, z: 0.03 + power * 0.05 };
+    if (!chip) {
+      const lag = Math.min(0.17, 0.05 + dmg * 0.0062);   // hitlag scales with damage
+      this.hitstop(lag);
+      this.shake(Math.min(15, 2.5 + dmg * 0.6));
+      target._vibT = lag;                                 // victim vibrates through hitlag
+      const dir = Math.atan2((o.ky || -60) / weight, ((o.kx || 0) / weight) || (0.001 * (src ? src.facing || 1 : 1)));
+      this.impactFx(ix, iy, dir, power, o.kind === 'melee' ? '#ffd866' : '#ff9e64');
+      this.sparks(ix, iy, 4 + Math.round(power * 10), '#ffd866');
+      if (dmg >= 11 && this.phase === 'fight') this.zoomPunch = { x: ix, y: iy, t: 0.18, max: 0.18, z: 0.03 + power * 0.05 };
+    } else {
+      this.sparks(ix, iy, 3, '#ff9e64');
+    }
+    target._flashT = chip ? 0.07 : 0.13;                  // white flash frames
     const big = dmg >= 10;
-    this.popups.push({ x: target.x, y: target.y - target.h - 8, text: '-' + dmg, color: big ? '#ff6a5e' : (o.kind === 'melee' ? '#ffd866' : '#ff9e64'), t: 0.9, vy: -60, size: big ? 22 : 16, pop: true });
+    this.popups.push({ x: target.x, y: target.y - target.h - 8, text: '-' + dmg, color: big ? '#ff6a5e' : (o.kind === 'melee' ? '#ffd866' : '#ff9e64'), t: 0.9, vy: -60, size: big ? 22 : 16, pop: !chip });
     Sfx.play('hurt');
     this.events.push({ t: this.time, type: 'damage', target: target.idx, dmg, kind: o.kind || '?' });
     if (target.hp <= 0) { target.hp = 0; this.ko(target); }

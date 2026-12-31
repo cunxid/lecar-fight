@@ -3,7 +3,7 @@
 // exchange only input bitmasks). Desktop/offline play untouched.
 'use strict';
 
-const NET_PROTO = 1;      // bump when gameplay/sim code changes incompatibly
+const NET_PROTO = 2;      // bump when gameplay/sim code changes incompatibly (2: FX-era sim timing)
 const NET_DELAY = 4;      // input delay in ticks (~67ms at 60Hz)
 const NET_PREFIX = 'lecar-fight-v1-';
 const NET_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I

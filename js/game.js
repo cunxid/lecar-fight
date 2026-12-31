@@ -29,7 +29,8 @@ function bootGame() {
         const mk = (url) => { const img = new Image(); img.src = url; return img; };
         sp.head = mk(ph.head);
         sp.port48 = mk(ph.port48); sp.port68 = mk(ph.port68);
-        sp.port72 = mk(ph.port72); sp.port192 = mk(ph.port192);
+        sp.port72 = mk(ph.port72);
+        sp.port192 = mk(ph.port72); // placeholder until portraits192.js lazy-loads
       } else {
         sp.head = Anime.bake(spec.id, 'head', 40);
         sp.port48 = Anime.bake(spec.id, 'bust', 48);
@@ -39,6 +40,19 @@ function bootGame() {
       }
       App.sprites[spec.id] = sp;
     } catch (e) { console.error('sprite bake failed', spec.id, e); }
+  }
+  // lazily swap in the sharp 192px portraits (kept out of the boot critical path)
+  if (typeof PORTRAITS !== 'undefined' && typeof Image !== 'undefined' && document.createElement) {
+    const s = document.createElement('script');
+    s.src = 'js/portraits192.js';
+    s.onload = () => {
+      if (typeof PORTRAITS192 === 'undefined') return;
+      for (const id in PORTRAITS192) {
+        const sp = App.sprites[id];
+        if (sp) { const img = new Image(); img.src = PORTRAITS192[id]; sp.port192 = img; }
+      }
+    };
+    (document.head || document.body || document.documentElement).appendChild(s);
   }
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', e => { App.keys[e.code] = false; });
