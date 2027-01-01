@@ -19,12 +19,13 @@ function registerCharacter(spec) {
   ROSTER_BY_ID[spec.id] = spec;
 }
 
-// display order (select grid): PI → postdoc → PhD → MSR/MS → undergrad/visiting
+// display order (select grid): PI → postdoc → PhD (incl. alumni) → MSR/MS → undergrad/visiting
 const ROSTER_ORDER = [
   'guanya', 'xiaoxuan',
   'eliot', 'chaoyi', 'zeji', 'jin', 'giri', 'anoushka', 'wenli', 'cunxi', 'alexis',
+  'tairan', 'xiaofeng',
   'tonghe', 'lingxiao', 'angchen', 'yutong', 'jia', 'xinyao', 'chenyuan', 'wenhan',
-  'ishayu', 'yi',
+  'haotian',
 ];
 
 function orderedRoster() {

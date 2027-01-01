@@ -954,12 +954,15 @@ const Anime = (() => {
     wenhan:   { skin: SKIN.light, hair: '#241f2a', hairStyle: 'mopFringe', fringeY: 100, eyes: 'crescent', mouth: 'grin',
                 faceW: 50, chinW: 14, chinY: 186,
                 clothes: { type: 'tee', c1: '#f2f1ec', stripes: ['#3a56a8', '#e8b43a'] } },
-    ishayu:   { skin: SKIN.deep, hair: '#2b2220', hairHi: '#6b5a4c', hairStyle: 'bigCurls', backHair: 'puff', eyes: 'big', eyeH: 10,
-                mouth: 'neutral', mustache: 'faint', stubble: true, browW: 4.6, browUp: 11,
-                faceW: 48, chinW: 16, chinY: 188, clothes: { type: 'polo', c1: '#7d8288' } },
-    yi:       { skin: SKIN.light, hair: '#3a2f24', hairHi: '#6e5a40', hairStyle: 'sweptUp', sweep: -1, eyes: 'calm', mouth: 'smile', browW: 5.4, browUp: 14,
-                faceW: 50, chinW: 15, chinY: 185,
-                clothes: { type: 'blazer', c1: '#232a3d', shirt: '#f4f5f8', tie: '#1f4d3a', tieStripe: '#2a3a5c', piping: '#e8e6ee' } },
+    tairan:   { skin: SKIN.light, hair: '#17161a', hairHi: '#34323c', hairStyle: 'sweptUp', sweep: 1, eyes: 'crescent', mouth: 'grin',
+                faceW: 51, chinW: 15, chinY: 186,
+                clothes: { type: 'tee', c1: '#1b1b20' } },
+    xiaofeng: { skin: SKIN.light, hair: '#191a1e', hairHi: '#33353c', hairStyle: 'fringeFull', fringeY: 96, eyes: 'calm', mouth: 'neutral', glasses: 'rect',
+                faceW: 52, chinW: 16, chinY: 185,
+                clothes: { type: 'tee', c1: '#272b36' } },
+    haotian:  { skin: SKIN.light, hair: '#1c1a1e', hairHi: '#3a3640', hairStyle: 'mopFringe', fringeY: 99, eyes: 'calm', mouth: 'smile', glasses: 'rect',
+                faceW: 50, chinW: 14, chinY: 185,
+                clothes: { type: 'hoodie', c1: '#24262b', c2: '#6e7889' } },
   };
 
   // ---------- baking (browser) ----------

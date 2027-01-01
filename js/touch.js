@@ -8,11 +8,15 @@ const TouchCtl = {
   // ---- pure mapping helpers (jsc-testable) ----
   // character-select grid cell under canvas point, or -1
   cellAt(x, y, n) {
-    const col = Math.floor((x - 54) / 126), row = Math.floor((y - 60) / 108);
-    if (col < 0 || col >= GRID_COLS || row < 0) return -1;
-    if (x - 54 - col * 126 > 112 || y - 60 - row * 108 > 92) return -1;
-    const idx = row * GRID_COLS + col;
-    return idx < n ? idx : -1;
+    const row = Math.floor((y - GRID_Y0) / GRID_PY);
+    if (row < 0) return -1;
+    const cnt = Math.min(GRID_COLS, n - row * GRID_COLS);
+    if (cnt <= 0) return -1;
+    const x0 = GRID_X0 + ((GRID_COLS - cnt) * GRID_PX >> 1);
+    const col = Math.floor((x - x0) / GRID_PX);
+    if (col < 0 || col >= cnt) return -1;
+    if (x - x0 - col * GRID_PX > 112 || y - GRID_Y0 - row * GRID_PY > 92) return -1;
+    return row * GRID_COLS + col;
   },
   // mode-menu row under canvas point, or -1; -2 = difficulty-left, -3 = difficulty-right
   modeRowAt(x, y) {

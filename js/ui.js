@@ -70,7 +70,7 @@ function drawTitle(ctx, t, roster, sprites) {
   ctx.fillStyle = '#242038'; ctx.fillRect(0, 430, W, 4);
 
   if (Math.floor(t * 2) % 2 === 0) cnText(ctx, '按 回车 / Enter 开始', W / 2, 330, 22, PAL.white, 'center');
-  pxText(ctx, 'v1.0 · 21 playable lab members · made with ♥ for LeCAR Lab', W / 2, 520, 12, '#7a7294', 'center');
+  pxText(ctx, 'v1.1 · 22 playable lab members · made with ♥ for LeCAR Lab', W / 2, 520, 12, '#7a7294', 'center');
 }
 
 const MODE_ROW_Y = (i) => 164 + i * 60;
@@ -191,10 +191,11 @@ function drawNetToast(ctx, net) {
   ctx.restore();
 }
 
-const GRID_COLS = 7;
-function selGridPos(i) {
+const GRID_COLS = 8, GRID_X0 = 18, GRID_PX = 116, GRID_Y0 = 60, GRID_PY = 108;
+function selGridPos(i, n) {
   const col = i % GRID_COLS, row = Math.floor(i / GRID_COLS);
-  return { x: 54 + col * 126, y: 60 + row * 108 };
+  const cnt = n ? Math.min(GRID_COLS, n - row * GRID_COLS) : GRID_COLS;
+  return { x: GRID_X0 + ((GRID_COLS - cnt) * GRID_PX >> 1) + col * GRID_PX, y: GRID_Y0 + row * GRID_PY };
 }
 
 function drawSelect(ctx, t, app) {
@@ -221,7 +222,7 @@ function drawSelect(ctx, t, app) {
     phaseAcc, 'center');
 
   for (let i = 0; i < roster.length; i++) {
-    const spec = roster[i], p = selGridPos(i);
+    const spec = roster[i], p = selGridPos(i, roster.length);
     const sp = app.sprites[spec.id];
     const hov1 = app.cursor[0] === i, hov2 = app.cursor[1] === i;
     const picked1 = app.picks[0] === i, picked2 = app.picks[1] === i;

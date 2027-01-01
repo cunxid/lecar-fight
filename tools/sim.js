@@ -9,7 +9,7 @@ load('js/stages.js');
 load('js/ai.js');
 load('js/roster.js');
 load('js/ui.js');
-const CHARS = ['guanya', 'xiaoxuan', 'eliot', 'chaoyi', 'zeji', 'jin', 'giri', 'anoushka', 'wenli', 'cunxi', 'alexis', 'tonghe', 'lingxiao', 'angchen', 'yutong', 'jia', 'xinyao', 'chenyuan', 'wenhan', 'ishayu', 'yi'];
+const CHARS = ['guanya', 'xiaoxuan', 'eliot', 'chaoyi', 'zeji', 'jin', 'giri', 'anoushka', 'wenli', 'cunxi', 'alexis', 'tonghe', 'lingxiao', 'angchen', 'yutong', 'jia', 'xinyao', 'chenyuan', 'wenhan', 'tairan', 'xiaofeng', 'haotian'];
 for (const c of CHARS) load('js/characters/' + c + '.js');
 
 function lcg(seed) {
@@ -28,7 +28,7 @@ let failures = 0;
 function check(cond, msg) { if (!cond) { failures++; print('FAIL: ' + msg); } }
 
 // ---- 1. registration sanity ------------------------------------------------
-check(ROSTER.length === 21, 'expected 21 characters, got ' + ROSTER.length);
+check(ROSTER.length === CHARS.length, 'expected ' + CHARS.length + ' characters, got ' + ROSTER.length);
 const ids = new Set(), skillNames = new Set();
 for (const s of ROSTER) {
   check(!ids.has(s.id), 'dup id ' + s.id); ids.add(s.id);

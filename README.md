@@ -1,6 +1,6 @@
 # LeCAR FIGHT! 实验室大乱斗
 
-LeCAR Lab (CMU) 全员格斗小游戏 — 21 位现役成员，每人一套由其代表作衍生的专属技能。
+LeCAR Lab (CMU) 全员格斗小游戏 — 22 位成员(含校友)，每人一套由其代表作衍生的专属技能。
 
 ## 怎么玩
 
@@ -56,9 +56,9 @@ LeCAR Lab (CMU) 全员格斗小游戏 — 21 位现役成员，每人一套由�
 
 ## 开发 / 测试
 
-无构建步骤。21 位成员使用真实照片像素化头像(`js/portraits.js`,由 `python3 tools/make_portraits.py` 从本地照片生成低清像素版,原图不入库);`js/anime.js` 参数化动漫头像保留作兜底。
+无构建步骤。22 位成员使用真实照片像素化头像(`js/portraits.js`,由 `python3 tools/make_portraits.py` 从本地照片生成低清像素版,原图不入库);`js/anime.js` 参数化动漫头像保留作兜底。
 headless 测试(macOS 自带 jsc,无需 node):
 
 ```bash
-./tools/run.sh tools/sim.js   # 注册校验 + 21 技能冒烟 + 210 场 CPU 循环赛
+./tools/run.sh tools/sim.js   # 注册校验 + 22 技能冒烟 + 231 场 CPU 循环赛
 ```

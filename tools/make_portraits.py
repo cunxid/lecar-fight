@@ -57,12 +57,15 @@ MEMBERS = {
     'xinyao':   ('jpg',  0.57, 0.39, 0.36),
     'chenyuan': ('jpg',  0.59, 0.375, 0.54),
     'wenhan':   ('png',  0.49, 0.45, 0.46),
-    'ishayu':   ('jpg',  0.48, 0.46, 0.92),
-    'yi':       ('jpg',  0.50, 0.42, 0.68),
+    'tairan':   ('jpg',  0.28, 0.25, 0.22),
+    'xiaofeng': ('jpg',  0.50, 0.53, 0.39),
+    'haotian':  ('jpg',  0.45, 0.40, 0.24),
 }
 
 # Optional absolute port-crop overrides: id -> (pcx, pcy, ps). Default derives from head crop.
-PORT_OVERRIDE = {}
+PORT_OVERRIDE = {
+    'tairan': (0.42, 0.33, 0.75),  # frame him together with the H1 humanoid
+}
 
 # Per-member head-silhouette tuning: neck = chin-to-cut distance in face-size units
 # (bigger keeps more neck), up/wide = search window above/beside the face center,
@@ -70,12 +73,17 @@ PORT_OVERRIDE = {}
 HEAD_TUNE = {
     'chenyuan': {'wide': 0.55},  # raised peace-sign hand sits at face height
     'yutong':   {'neck': 0.52},  # high jacket collar fools the narrowest-row search
+
 }
 
 # Drop-rects (x0,y0,x1,y1 fractions) erased from a cutout's alpha — for backdrop
 # regions fused to the person that no morphology can split (e.g. a door frame).
-CUT_TRIM = {
-    'ishayu': [(0.88, 0.36, 1.01, 0.82), (0.92, 0.80, 1.01, 1.01)],
+CUT_TRIM = {}
+
+# Drop-rects applied ONLY to the head-silhouette analysis (ports untouched) —
+# for a second subject fused to the person that should stay in the bust portrait.
+HEAD_TRIM = {
+    'tairan': [(0.44, 0.0, 1.0, 0.55)],  # H1 humanoid cheek-to-cheek on the right
 }
 
 
@@ -213,13 +221,20 @@ def clean_cutout(path, w, h, cx, cy, mid):
             '-frames:v', '1', out_path])
     return out_path
 
-def head_silhouette(path, w, h, cx, cy, s, size, tune):
+def head_silhouette(path, w, h, cx, cy, s, size, tune, mid=None):
     """True head-shaped cutout: hair contour from the Vision alpha on top/sides,
     soft neck fade at the bottom — no oval/rounded-box crop line."""
     up_k = tune.get('up', 1.35)
     wide_k = tune.get('wide', 1.20)
     drop_k = tune.get('drop', 0.12)
     a, aw, ah = alpha_grid(path, w, h)
+    if mid in HEAD_TRIM:
+        a = bytearray(a)
+        for (tx0, ty0, tx1, ty1) in HEAD_TRIM[mid]:
+            for yy in range(max(0, int(ty0 * ah)), min(ah, int(ty1 * ah) + 1)):
+                base = yy * aw
+                for xx in range(max(0, int(tx0 * aw)), min(aw, int(tx1 * aw) + 1)):
+                    a[base + xx] = 0
     F = w / aw
     fx, fy, fs = cx * aw, cy * ah, s * min(aw, ah)
     # neck cut line: forced via tune, else the narrowest silhouette row below the chin
@@ -596,9 +611,9 @@ function dims(u) {
   return [u32(16), u32(20)];
 }
 const w = WANT.slice().sort().join(',');
-if (Object.keys(PORTRAITS).sort().join(',') !== w) bad('PORTRAITS keys != expected 21');
-if (Object.keys(PORTRAITS192).sort().join(',') !== w) bad('PORTRAITS192 keys != expected 21');
-if (Object.keys(PORTRAITS_RAW).sort().join(',') !== w) bad('PORTRAITS_RAW keys != expected 21');
+if (Object.keys(PORTRAITS).sort().join(',') !== w) bad('PORTRAITS keys != expected');
+if (Object.keys(PORTRAITS192).sort().join(',') !== w) bad('PORTRAITS192 keys != expected');
+if (Object.keys(PORTRAITS_RAW).sort().join(',') !== w) bad('PORTRAITS_RAW keys != expected');
 for (const id of WANT) {
   const p = PORTRAITS[id];
   if (!p) { bad(id + ' missing'); continue; }
@@ -617,7 +632,7 @@ for (const id of WANT) {
     if (typeof e.b64 !== 'string' || e.b64.length !== 4 * Math.ceil(n * n * 4 / 3)) bad(id + ' raw ' + k + ' b64 length');
   }
 }
-print(fails === 0 ? 'PASS: 21 members, all sizes exact, raw RGBA lengths ok' : 'FAILURES: ' + fails);
+print(fails === 0 ? 'PASS: ' + WANT.length + ' members, all sizes exact, raw RGBA lengths ok' : 'FAILURES: ' + fails);
 """ % want
     with open(os.path.join(OUT, 'check.js'), 'w') as f:
         f.write(js)
@@ -643,7 +658,7 @@ def main():
             ps = min(0.98, s * 1.38)
             pcx = cx
             pcy = cy + 0.45 * (ps - s) * min(w, h) / h   # center a touch lower -> shoulders
-        head_px = head_silhouette(cut, w, h, cx, cy, s, HEAD, HEAD_TUNE.get(mid, {}))
+        head_px = head_silhouette(cut, w, h, cx, cy, s, HEAD, HEAD_TUNE.get(mid, {}), mid)
         ports_px = {n: edge_feather(rgba_crop(cut, w, h, pcx, pcy, ps, n), n, 2, 2, 2)
                     for n in PORT_SIZES}
         tw, th, traw = raw_thumb(photo, w, h)
@@ -719,9 +734,10 @@ def main():
 
     # compare sheet: 3 columns x 7 rows; each row = thumb | head x3 | port72 x3 | port72 x1
     col_rows_list = []
+    per = (len(ids) + 2) // 3
     for c in range(3):
-        col_ids = ids[c*7:(c+1)*7]
-        rows = make_canvas(STRIP_W, PAD + ROW_H * len(col_ids))
+        col_ids = ids[c*per:(c+1)*per]
+        rows = make_canvas(STRIP_W, PAD + ROW_H * per)
         for i, mid in enumerate(col_ids):
             d = data[mid]
             oy = PAD + i * ROW_H

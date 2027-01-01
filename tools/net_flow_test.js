@@ -9,7 +9,7 @@ load('tools/shot_env.js');
 if (typeof setInterval === 'undefined') { globalThis.setInterval = () => 0; globalThis.clearInterval = () => {}; }
 if (typeof setTimeout === 'undefined') { globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {}; }
 load('js/palette.js'); load('js/anime.js'); load('js/sprites.js'); load('js/engine.js'); load('js/skills.js'); load('js/stages.js'); load('js/stages/lab.js'); load('js/stages/cut.js'); load('js/stages/pitt.js'); load('js/ai.js'); load('js/tutorial.js'); load('js/roster.js'); load('js/ui.js'); load('js/net.js');
-const CHARS = ['guanya', 'xiaoxuan', 'eliot', 'chaoyi', 'zeji', 'jin', 'giri', 'anoushka', 'wenli', 'cunxi', 'alexis', 'tonghe', 'lingxiao', 'angchen', 'yutong', 'jia', 'xinyao', 'chenyuan', 'wenhan', 'ishayu', 'yi'];
+const CHARS = ['guanya', 'xiaoxuan', 'eliot', 'chaoyi', 'zeji', 'jin', 'giri', 'anoushka', 'wenli', 'cunxi', 'alexis', 'tonghe', 'lingxiao', 'angchen', 'yutong', 'jia', 'xinyao', 'chenyuan', 'wenhan', 'tairan', 'xiaofeng', 'haotian'];
 for (const c of CHARS) load('js/characters/' + c + '.js');
 load('js/game.js');
 
